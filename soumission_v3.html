@@ -1,0 +1,2534 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <link href="data:image/x-icon;base64,AAABAAEAEBAQAAEABAAoAQAAFgAAACgAAAAQAAAAIAAAAAEABAAAAAAAgAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAJMz/AAIvoQAAAO0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIiIAACIiAAACIgAAIiAAAAAzMAMzAAAAETMzMzMRAAAREzMzMREAABEjEzEyEQAAIiIzMyIiAAACIjIjIiAAAAAiMiIAAAAAAAEREREAAAACIRESIiAAAAISIREhEQAAAhIREhEQAAAAIiESEAAAAAAzMzMzMAAAAAMzMwAAAAAPDwAAjx8AAMY/AAAADwAAAA8AAAAPAAAADwAAgB8AAMD/AADgPwAAgB8AAIAPAACAHwAAwH8AAMAfAADg/wAA" rel="icon" type="image/x-icon">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Soumission V3 — ManettesGÉANTES</title>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --red: #E30613; --bg: #111; --card: #171717; --border: #252525;
+            --text: #e8e8e8; --dim: #e8e8e8; --green: #00e676; --ink: #0d0d0d;
+        }
+        body { background: var(--bg); color: var(--text); font-family: 'VT323', monospace; font-size: 20px; }
+
+        header {
+            background: #000; border-bottom: 3px solid var(--red);
+            padding: 8px 18px; display: flex; align-items: center; gap: 12px;
+            position: sticky; top: 0; z-index: 100;
+        }
+        header .title { color: var(--red); font-size: 26px; letter-spacing: 3px; }
+        header .badge { background: var(--red); color: #fff; font-size: 12px; padding: 2px 8px; letter-spacing: 2px; }
+
+        .layout { display: grid; grid-template-columns: 1fr 380px; height: calc(100vh - 44px); overflow: hidden; }
+        .left  { overflow-y: auto; overflow-x: hidden; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+        .right { background: #000; border-left: 2px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+
+        /* ── Option block ── */
+        .opt-block { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--red); padding: 12px; }
+        .opt-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .opt-num  { color: var(--red); font-size: 14px; letter-spacing: 1px; flex-shrink: 0; }
+        .opt-title-input {
+            flex: 1; width: 0;
+            background: #0d0d0d; border: none; border-bottom: 1px solid #333;
+            padding: 2px 6px; font-size: 21px; font-family: 'VT323', monospace;
+            color: #e8e8e8; outline: none;
+        }
+        .opt-title-input::placeholder { color: #666; }
+        .opt-title-input:focus { border-bottom-color: var(--red); }
+        .btn-del-opt { background: none; border: 1px solid #888; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 15px; padding: 1px 7px; cursor: pointer; flex-shrink: 0; }
+        .btn-del-opt:hover { border-color: var(--red); color: var(--red); }
+
+        .opt-ctx { width: 100%; background: #0d0d0d; border: 1px solid #222; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 17px; padding: 5px 8px; outline: none; resize: vertical; min-height: 38px; margin-bottom: 10px; }
+        .opt-ctx:focus { border-color: var(--red); }
+        .opt-ctx::placeholder { color: #666; }
+
+        /* ── Table ── */
+        .table-wrap { overflow-x: auto; }
+        .lines-table { border-collapse: collapse; table-layout: fixed; font-size: 17px; min-width: 988px; width: 100%; }
+
+        .lines-table col.col-qty    { width: 54px; }
+        .lines-table col.col-item   { width: 150px; }
+        .lines-table col.col-price  { width: 68px; }
+        .lines-table col.col-sub    { width: 70px; }
+        .lines-table col.col-disc   { width: 108px; }
+        .lines-table col.col-total  { width: 70px; }
+        .lines-table col.col-aller  { width: 76px; }
+        .lines-table col.col-mont   { width: 80px; }
+        .lines-table col.col-debut  { width: 80px; }
+        .lines-table col.col-fin    { width: 80px; }
+        .lines-table col.col-demont { width: 70px; }
+        .lines-table col.col-retour { width: 76px; }
+        .lines-table col.col-del    { width: 22px; }
+
+        .lines-table th {
+            color: var(--dim); font-size: 12px; letter-spacing: 1px;
+            text-align: right; padding: 3px 4px;
+            border-bottom: 1px solid #222; background: #0a0a0a;
+            font-weight: normal; white-space: nowrap;
+        }
+        .lines-table th.th-item { text-align: left; }
+        .lines-table th.th-time { color: #e8e8e8; }
+        .lines-table td { padding: 2px 2px; vertical-align: middle; }
+
+        .lines-table input, .lines-table select {
+            width: 100%; background: #0d0d0d; border: 1px solid #222;
+            color: #e8e8e8; font-family: 'VT323', monospace; font-size: 17px;
+            padding: 3px 4px; outline: none; text-align: right;
+        }
+        .lines-table input:focus, .lines-table select:focus { border-color: var(--red); }
+        .lines-table input.c-item { text-align: left; }
+        .lines-table input[type="time"] { text-align: center; font-size: 15px; padding: 2px 2px; color-scheme: dark; }
+        .lines-table input[type="text"].dur-input { text-align: center; font-size: 15px; }
+        .lines-table input:disabled, .lines-table select:disabled {
+            color: #252525; border-color: #1a1a1a; background: #0a0a0a;
+        }
+
+        /* Discount cell */
+        .disc-cell { display: flex; gap: 1px; }
+        .disc-cell select { width: 42px; flex-shrink: 0; padding: 3px 2px; text-align: center; cursor: pointer; }
+        .disc-cell input  { flex: 1; min-width: 0; }
+
+        /* Separator between price cols and time cols */
+        .lines-table th.th-sep, .lines-table td.td-sep { border-left: 1px solid #2a2a2a; }
+
+        .c-sub, .c-total { display: block; text-align: right; padding: 3px 4px; color: var(--dim); white-space: nowrap; }
+        .c-total { color: #e8e8e8; }
+
+        tr.fixed-row td { background: #111; }
+        tr.fixed-row td:first-child { border-left: 2px solid #2e2e2e; }
+
+        .btn-del-line { display: block; width: 100%; background: none; border: none; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 16px; cursor: pointer; text-align: center; padding: 2px 0; }
+        .btn-del-line:hover { color: var(--red); }
+        .btn-del-line:disabled { color: #1a1a1a; cursor: default; }
+
+        /* ── Option footer ── */
+        .btn-add-line { width: 100%; margin-top: 5px; background: none; border: 1px dashed #888; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 17px; padding: 5px; cursor: pointer; }
+        .btn-add-line:hover { border-color: var(--red); color: var(--red); }
+
+        .opt-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); gap: 10px; flex-wrap: wrap; }
+        .disc-wrap { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 17px; }
+        .disc-wrap input { width: 52px; background: #0d0d0d; border: 1px solid #222; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 17px; padding: 2px 5px; text-align: right; outline: none; }
+        .disc-wrap input:focus { border-color: var(--red); }
+        .opt-total-wrap { font-size: 19px; text-align: right; }
+        .opt-total-val  { color: var(--green); font-size: 22px; }
+
+        /* ── Timeline ── */
+        .timeline-wrap { margin-top: 10px; border-top: 1px solid #1e1e1e; padding-top: 6px; }
+        .tl-row { display: flex; align-items: center; padding: 4px 10px; gap: 10px; }
+        .tl-lbl { color: #e8e8e8; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; flex: 1; }
+        .tl-t   { font-size: 21px; color: #e8e8e8; width: 110px; text-align: right; flex-shrink: 0; }
+        .tl-row.tl-hi   { background: #0a0a0a; }
+        .tl-row.tl-hi .tl-t { color: var(--green); font-size: 23px; }
+        .tl-row.tl-event .tl-t { color: var(--red); font-size: 23px; }
+        .tl-row.tl-seg  { padding: 1px 10px; }
+        .tl-seglbl { color: #e8e8e8; font-size: 13px; letter-spacing: 1px; flex: 1; }
+        .tl-segdur { color: #e8e8e8; font-size: 15px; width: 110px; text-align: right; flex-shrink: 0; }
+
+        /* Insert button */
+        .tl-insert-wrap { display: flex; align-items: center; padding: 1px 10px; }
+        .tl-insert-btn { background: none; border: 1px dashed #888; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 13px; padding: 0 7px; cursor: pointer; line-height: 1.4; }
+        .tl-insert-btn:hover { border-color: #fff; color: #fff; }
+        .tl-insert-menu { display: flex; gap: 4px; padding: 2px 10px; align-items: center; }
+        .tl-insert-menu button { background: none; border: 1px solid #888; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 14px; padding: 1px 8px; cursor: pointer; }
+        .tl-insert-menu button:hover { border-color: var(--red); color: var(--red); }
+        .tl-insert-cancel { color: #e8e8e8 !important; font-size: 12px !important; }
+
+        /* Nuit block */
+        .tl-nuit-block { border-left: 2px solid #252525; margin-left: 14px; }
+        .tl-nuit-block .tl-row { padding-left: 8px; }
+        .tl-nuit-inp { display: flex; align-items: center; gap: 4px; width: 110px; flex-shrink: 0; justify-content: flex-end; }
+        .tl-nuit-inp input[type="time"] { background: #0d0d0d; border: 1px solid #222; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 18px; padding: 2px 6px; outline: none; width: 88px; color-scheme: dark; text-align: center; }
+        .tl-nuit-inp input[type="time"]:focus { border-color: var(--red); }
+        .tl-rm-item { background: none; border: none; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 14px; cursor: pointer; padding: 0 3px; }
+        .tl-rm-item:hover { color: var(--red); }
+
+        /* Pause block */
+        .tl-pause-block { border-left: 2px dashed #222; margin-left: 14px; }
+        .tl-pause-block .tl-row { padding-left: 8px; }
+        .tl-pause-inp { display: flex; align-items: center; gap: 4px; width: 110px; flex-shrink: 0; justify-content: flex-end; }
+        .tl-pause-inp input { background: #0d0d0d; border: 1px solid #222; color: #888; font-family: 'VT323', monospace; font-size: 16px; padding: 2px 6px; outline: none; width: 64px; text-align: center; }
+        .tl-pause-inp input:focus { border-color: var(--red); }
+
+        /* ── New option ── */
+        .btn-new-opt { background: transparent; border: 1px dashed #888; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 18px; padding: 9px; cursor: pointer; width: 100%; }
+        .btn-new-opt:hover { border-color: var(--red); color: var(--red); }
+
+        /* ── Output panel ── */
+        .out-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 13px; border-bottom: 1px solid var(--border); background: #0a0a0a; flex-shrink: 0; }
+        .out-head span { color: var(--red); font-size: 15px; letter-spacing: 2px; }
+        .btn-copy { background: var(--red); border: none; color: #fff; font-family: 'VT323', monospace; font-size: 16px; padding: 3px 13px; cursor: pointer; letter-spacing: 1px; }
+        .btn-copy:hover { background: #ff1f2c; }
+        .btn-copy.ok { background: #006633; }
+        #output { flex: 1; background: #000; border: none; color: #e8e8e8; font-family: 'Courier New', Courier, monospace; font-size: 13.5px; line-height: 1.65; padding: 14px; resize: none; outline: none; overflow-y: auto; }
+
+        /* ── Option tabs ── */
+        .opt-tabs { display: flex; flex-wrap: wrap; gap: 2px; min-height: 28px; margin-bottom: 4px; }
+        .opt-tab { background: #0a0a0a; border: 1px solid #252525; color: #555; font-family:'VT323',monospace; font-size:15px; padding:4px 6px 4px 12px; cursor:pointer; display:flex; align-items:center; gap:6px; max-width:220px; }
+        .opt-tab:hover { color:#aaa; border-color:#444; }
+        .opt-tab.active { background:var(--card); color:var(--red); border-color:var(--red); }
+        .opt-tab-lbl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+        .opt-tab-rm { color:#444; font-size:13px; flex-shrink:0; line-height:1; }
+        .opt-tab-rm:hover { color:var(--red); }
+
+        /* ── Auto rows ── */
+        tr.auto-row td { background: #0d0d12; }
+        tr.auto-row td:first-child { border-left: 2px solid #3a3520; }
+
+        /* ── Auto info box ── */
+        .auto-info {
+            background: #0a0a0a; border: 1px solid #1e1e1e;
+            border-left: 3px solid #4a4520; padding: 6px 10px;
+            margin-top: 6px; font-size: 15px; min-height: 28px;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+        }
+        .auto-label { color: #666; font-size: 12px; letter-spacing: 2px; flex-shrink: 0; }
+        .auto-chip  { color: #c8c490; white-space: nowrap; }
+        .auto-chip::before { content: '· '; color: #444; }
+        .auto-chip:first-of-type::before { content: ''; }
+        .auto-empty { color: #383830; font-size: 14px; }
+        .auto-chip-off { color: #555; }
+        .auto-chip-warn { color: #ff6b6b; }
+        .auto-chip-toggle { background: none; border: 1px solid #444; color: #888; font-family: 'VT323', monospace; font-size: 12px; padding: 0 5px; margin-left: 6px; cursor: pointer; }
+        .auto-chip-toggle:hover { border-color: var(--red); color: var(--red); }
+
+        /* ── Tabs ── */
+        .tabs { display: flex; border-bottom: 2px solid var(--red); flex-shrink: 0; }
+        .tab-btn { background: #000; border: 1px solid var(--border); border-bottom: none; color: #666; font-family: 'VT323', monospace; font-size: 17px; padding: 5px 18px; cursor: pointer; letter-spacing: 2px; }
+        .tab-btn:hover { color: var(--text); }
+        .tab-btn.active { background: var(--card); color: var(--red); border-color: var(--red); }
+        .tab-content { display: flex; flex-direction: column; gap: 12px; padding: 14px; overflow-y: auto; flex: 1; }
+
+        /* ── Quick form ── */
+        .quick-form { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--red); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+        .q-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .q-lbl { color: #888; font-size: 15px; letter-spacing: 1px; min-width: 110px; }
+        .q-inp { background: #0d0d0d; border: 1px solid #222; color: var(--text); font-family: 'VT323', monospace; font-size: 18px; padding: 3px 6px; outline: none; width: 74px; text-align: right; }
+        .q-inp[type="time"] { width: 108px; text-align: center; color-scheme: dark; }
+        .q-inp:focus { border-color: var(--red); }
+        .q-unit { color: #555; font-size: 15px; }
+        .q-sep { color: #333; font-size: 15px; margin: 0 4px; }
+
+        /* ── Quick packages ── */
+        .q-pkgs-label { color: #555; font-size: 13px; letter-spacing: 2px; }
+        .q-pkg { background: var(--card); border: 1px solid var(--border); padding: 7px 10px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+        .q-pkg:hover { border-color: #444; }
+        .q-pkg.selected { border-color: var(--red); background: #150505; }
+        .q-pkg-check { width: 15px; height: 15px; flex-shrink: 0; cursor: pointer; accent-color: var(--red); }
+        .q-pkg-name { flex: 1; font-size: 16px; }
+        .q-pkg-tags { display: flex; gap: 3px; }
+        .q-tag { font-size: 12px; padding: 0 5px; background: #1e1e28; color: #8888cc; }
+        button.q-tag { font-family: 'VT323', monospace; border: 1px solid transparent; }
+        .q-tag-nuit { cursor: pointer; }
+        .q-tag-nuit:hover { border-color: #fff; }
+        .q-tag-nuit.off { background: #1a1a1a; color: #555; text-decoration: line-through; }
+        .q-tag.warn { background: #281e00; color: #c8a000; }
+        .q-pkg-total { color: var(--green); font-size: 17px; min-width: 72px; text-align: right; flex-shrink: 0; }
+
+        /* ── Quick generate ── */
+        .btn-quick-gen { background: var(--red); border: none; color: #fff; font-family: 'VT323', monospace; font-size: 18px; padding: 8px; cursor: pointer; letter-spacing: 2px; }
+        .btn-quick-gen:hover { background: #ff1f2c; }
+        .btn-quick-gen:disabled { background: #2a2a2a; color: #555; cursor: default; }
+
+        /* ── Quick history ── */
+        .q-hist-label { color: #555; font-size: 13px; letter-spacing: 2px; }
+        .q-hist-item { background: #0a0a0a; border: 1px solid #1a1a1a; border-left: 3px solid #2a2a2a; padding: 7px 10px; cursor: pointer; position: relative; }
+        .q-hist-item:hover { border-left-color: #555; }
+        .q-hist-item.editing { border-left-color: var(--red); }
+        .q-hist-title { font-size: 15px; color: #c8c8c8; padding-right: 20px; }
+        .q-hist-meta  { font-size: 13px; color: #555; margin-top: 2px; }
+        .q-hist-rm { position: absolute; top: 5px; right: 7px; background: none; border: none; color: #333; font-family: 'VT323', monospace; font-size: 16px; cursor: pointer; padding: 0; }
+        .q-hist-rm:hover { color: var(--red); }
+
+        /* ── V3 : dates additionnelles ── */
+        .opt-block.is-date { border-left-color: var(--green); }
+        .opt-block.is-date .opt-num { color: var(--green); }
+        .opt-date { background: #0d0d0d; border: 1px solid #333; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 17px; padding: 1px 4px; outline: none; color-scheme: dark; flex-shrink: 0; }
+        .opt-date:focus { border-color: var(--red); }
+        .btn-add-date { background: none; border: 1px solid var(--green); color: var(--green); font-family: 'VT323', monospace; font-size: 15px; padding: 1px 8px; cursor: pointer; flex-shrink: 0; }
+        .btn-add-date:hover { background: var(--green); color: #000; }
+        .gas-bar { background: #0a0a0a; border: 1px solid #1e1e1e; border-left: 3px solid var(--green); padding: 6px 10px; margin-bottom: 10px; font-size: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .gas-bar input { width: 70px; background: #0d0d0d; border: 1px solid #222; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 17px; padding: 2px 5px; text-align: right; outline: none; }
+        .gas-bar input:focus { border-color: var(--red); }
+        .gas-bar { flex-direction: column; align-items: stretch; gap: 5px; }
+        .gas-bar .gas-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .gas-bar select { background: #0d0d0d; border: 1px solid #222; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 16px; padding: 2px 4px; outline: none; }
+        .gas-sum { color: var(--green); font-size: 15px; }
+        .q-date-card { border-left-color: var(--green); }
+        .q-date-card select.q-inp { width: auto; text-align: left; }
+        .q-inp[type="date"] { color-scheme: dark; text-align: center; width: 150px; }
+        .q-inp.q-text { width: 150px; text-align: left; }
+        .btn-q-add-date { background: none; border: 1px solid var(--green); color: var(--green); font-family: 'VT323', monospace; font-size: 16px; padding: 3px 12px; cursor: pointer; }
+        .meals-wrap { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 17px; }
+        .meals-wrap input { width: 15px; height: 15px; accent-color: var(--green); cursor: pointer; }
+        tr[data-fournis="1"] .c-item { color: var(--green); }
+        .btn-mv { background: none; border: 1px solid #888; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 16px; padding: 0 9px; cursor: pointer; }
+        .btn-mv:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
+        .btn-mv:disabled { color: #444; border-color: #333; cursor: default; }
+        .btn-q-add-date:hover { background: var(--green); color: #000; }
+        .lines-table input:disabled.c-qty { color: #9a9a9a; }
+
+        /* ── V3 : réglages ── */
+        .set-sec { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--red); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+        .set-title { color: var(--red); font-size: 17px; letter-spacing: 2px; margin-bottom: 4px; }
+        .set-row { display: flex; align-items: center; gap: 8px; }
+        .set-lbl { flex: 1; font-size: 18px; }
+        .set-inp { width: 90px; background: #0d0d0d; border: 1px solid #222; color: var(--text); font-family: 'VT323', monospace; font-size: 18px; padding: 2px 6px; text-align: right; outline: none; }
+        .set-inp.set-name { width: auto; flex: 1; text-align: left; }
+        .set-inp:focus { border-color: var(--red); }
+        .set-unit { color: #e8e8e8; font-size: 16px; width: 70px; }
+        .set-btn { background: none; border: 1px solid #888; color: #e8e8e8; font-family: 'VT323', monospace; font-size: 16px; padding: 2px 10px; cursor: pointer; }
+        .set-btn:hover { border-color: var(--red); color: var(--red); }
+        .set-note { font-size: 15px; color: #e8e8e8; }
+        .set-saved { color: var(--green); font-size: 15px; margin-left: 8px; }
+
+        @media (max-width: 860px) {
+            .layout { grid-template-columns: 1fr; height: auto; overflow: visible; }
+            .right  { border-top: 2px solid var(--red); height: 420px; }
+        }
+    </style>
+</head>
+<body>
+<header>
+    <span class="title">SOUMISSION V3</span>
+    <span class="badge">OUTIL INTERNE</span>
+</header>
+
+<div class="layout">
+    <div class="left" style="padding:0; gap:0; overflow-y:hidden;">
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="detail">DÉTAILLÉ</button>
+            <button class="tab-btn" data-tab="rapide">RAPIDE</button>
+            <button class="tab-btn" data-tab="reglages">RÉGLAGES</button>
+        </div>
+
+        <div id="tab-detail" class="tab-content">
+            <div id="opt-tabs" class="opt-tabs"></div>
+            <div id="opts"></div>
+            <button class="btn-new-opt" id="btn-new">+ NOUVELLE OPTION</button>
+        </div>
+
+        <div id="tab-rapide" class="tab-content" style="display:none">
+            <div class="quick-form">
+                <div class="q-row" id="q-d1-head" style="display:none">
+                    <span class="q-lbl" style="color:var(--red)">DATE 1</span>
+                    <button class="btn-mv" id="q-d1-down" title="Descendre cette date">↓</button>
+                </div>
+                <div class="q-row">
+                    <span class="q-lbl">Distance aller</span>
+                    <input type="number" class="q-inp" id="q-km-aller" placeholder="0" min="0" step="1">
+                    <span class="q-unit">km</span>
+                    <span class="q-sep">·</span>
+                    <span class="q-lbl" style="min-width:50px">Retour</span>
+                    <input type="number" class="q-inp" id="q-km-retour" placeholder="auto" min="0" step="1">
+                    <span class="q-unit">km</span>
+                </div>
+                <div class="q-row">
+                    <span class="q-lbl">Animation</span>
+                    <input type="time" class="q-inp" id="q-debut" step="900">
+                    <span class="q-unit">→</span>
+                    <input type="time" class="q-inp" id="q-fin" step="900">
+                </div>
+                <div class="q-row">
+                    <span class="q-lbl">Date</span>
+                    <input type="date" class="q-inp" id="q-date">
+                    <span class="q-lbl" style="min-width:40px">Ville</span>
+                    <input type="text" class="q-inp q-text" id="q-lieu" placeholder="ex: Québec">
+                </div>
+                <div class="q-row">
+                    <span class="q-lbl">Adresse</span>
+                    <input type="text" class="q-inp q-text" id="q-addr" style="flex:1;width:auto" placeholder="adresse complète du lieu (pour calculer les km)">
+                </div>
+                <div class="q-row">
+                    <span class="q-lbl">Lieu</span>
+                    <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:18px;color:#e8e8e8">
+                        <input type="checkbox" id="q-int" style="width:15px;height:15px;accent-color:var(--red);cursor:pointer">
+                        Intérieur
+                    </label>
+                    <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:18px;color:#e8e8e8;margin-left:14px">
+                        <input type="checkbox" id="q-repas" style="width:15px;height:15px;accent-color:var(--green);cursor:pointer">
+                        Repas fournis
+                    </label>
+                </div>
+            </div>
+
+            <div class="q-pkgs-label" id="q-pkgs-label">PACKAGES</div>
+            <div id="q-packages"></div>
+
+            <div id="q-dates"></div>
+            <div class="q-row">
+                <button class="btn-q-add-date" id="q-add-date">+ DATE</button>
+                <button class="btn-mv" id="q-calc-km" title="Calcule les km avec Google Maps (sans traversier) à partir des adresses">📍 CALCULER LES KM</button>
+                <button class="btn-mv" id="q-invert" style="display:none" title="Inverser l'ordre des dates">⇄ INVERSER</button>
+                <span id="q-move-status" style="color:#e8e8e8;font-size:15px"></span>
+                <span id="q-calc-status" style="font-size:15px"></span>
+                <span id="q-mode-wrap" style="display:none; font-size:17px">
+                    Déplacement :
+                    <select id="q-mode" class="q-inp" style="width:auto;text-align:left">
+                        <option value="divise">Divisé également</option>
+                        <option value="diff">1er client paye · les suivants paient la différence</option>
+                    </select>
+                </span>
+            </div>
+
+
+            <button class="btn-quick-gen" id="q-gen" disabled>CRÉER LES OPTIONS →</button>
+            <div class="q-row">
+                <button class="btn-q-add-date" id="q-link" title="Copie un lien qui recharge ce formulaire">🔗 COPIER LE LIEN</button>
+                <button class="btn-q-add-date" id="q-link-go" title="Même lien, mais les options sont créées à l'ouverture">🔗 LIEN + CRÉER</button>
+                <span id="q-link-status" style="color:var(--green);font-size:15px"></span>
+            </div>
+
+            <div id="q-history"></div>
+        </div>
+
+        <div id="tab-reglages" class="tab-content" style="display:none"></div>
+    </div>
+    <div class="right">
+        <div class="out-head">
+            <span id="out-title">TEXTE SOUMISSION</span>
+            <button class="btn-copy" id="btn-copy">COPIER</button>
+        </div>
+        <textarea id="output" readonly spellcheck="false"></textarea>
+    </div>
+</div>
+
+<datalist id="item-list">
+    <option value="Team Mario Bros (3h inclus)">
+    <option value="Arcade Géante (journée)">
+    <option value="Ajout de Mini-Arcade">
+    <option value="Heure d'animation supplémentaire">
+    <option value="Heures d'animation supplémentaires">
+    <option value="Extra pour rentrer Arcade Géante à l'intérieur">
+    <option value="Frais de déplacement">
+    <option value="Frais d'hébergement (1 nuit)">
+    <option value="Frais d'hébergement (2 nuits)">
+    <option value="Animation costumée">
+    <option value="Prolongation (1h)">
+    <option value="Repas">
+</datalist>
+
+<script src="prices.js"></script>
+<script src="maps-config.js"></script>   <!-- optionnel, non versionné (.gitignore) : ta clé Google + adresse -->
+<script>
+const $ = id => document.getElementById(id);
+
+// ITEM_PRICES est défini dans prices.js (chargé avant ce script)
+
+const ITEM_TIMES = {
+    "Team Mario Bros (3h inclus)":  { mont: 3,   demont: 2   },
+    "Arcade Géante (journée)":      { mont: 1,   demont: 0.5 },
+    "Ajout de Mini-Arcade":         { mont: 0.5, demont: 0.5 },
+};
+
+// ── Réglages (V3) ──────────────────────────────────────────────────────────────
+// Valeurs par défaut = prices.js + valeurs ci-dessous. Les modifications faites dans
+// l'onglet RÉGLAGES sont sauvegardées dans le navigateur (localStorage) et n'affectent pas la V2.
+const SETTINGS_DEFAULT = {
+    speed: 75,            // km/h
+    inclusH: 3,           // heures d'animation incluses (Mario / Arcade)
+    nuitDepartAvant: 8,   // nuité la veille si départ avant (h)
+    nuitRetourApres: 2,   // nuité le soir si retour après (h du matin)
+    nuitTravailMax: 14,   // nuité le soir si route + travail dépasse (h)
+    nuitDuree: 9,         // durée d'une nuité (h)
+    dinerApres: 4,        // dîner si animation dépasse (h)
+    souperApres: 8,       // souper si animation dépasse (h)
+    montageAvant: 7       // avertissement si montage avant (h)
+};
+const SETTINGS = { ...SETTINGS_DEFAULT };
+// Google Maps : clé API + adresse de départ. Source : maps-config.js (non versionné) ; sinon RÉGLAGES (localStorage)
+const MAPS_FILE = (typeof MAPS_CONFIG !== 'undefined' && MAPS_CONFIG) || {};
+const MAPS = { key: MAPS_FILE.key || '', home: MAPS_FILE.home || '' };
+// Doublons hérités de V2 (heures supp. ; 2 nuits = 1 nuit × quantité) : retirés en V3
+const LEGACY_DUPES = ["Heure d'animation supplémentaire", "Prolongation (1h)", "Frais d'hébergement (2 nuits)"];
+LEGACY_DUPES.forEach(k => delete ITEM_PRICES[k]);
+const DEFAULTS = JSON.parse(JSON.stringify({ prices: ITEM_PRICES, travel: TRAVEL_RATE, times: ITEM_TIMES }));
+const LS_KEY = 'mg_soumission_v3_settings';
+
+function replaceObj(target, src) {
+    Object.keys(target).forEach(k => delete target[k]);
+    Object.assign(target, JSON.parse(JSON.stringify(src)));
+}
+function loadSettings() {
+    try {
+        const d = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+        if (!d) return;
+        if (d.prices) replaceObj(ITEM_PRICES, d.prices);
+        if (d.travel) Object.assign(TRAVEL_RATE, d.travel);
+        if (d.times)  replaceObj(ITEM_TIMES, d.times);
+        if (d.params) Object.assign(SETTINGS, d.params);
+        if (d.maps) { if (d.maps.key) MAPS.key = d.maps.key; if (d.maps.home) MAPS.home = d.maps.home; }
+    } catch (e) { console.warn('Réglages illisibles', e); }
+}
+function saveSettings() {
+    localStorage.setItem(LS_KEY, JSON.stringify({ prices: ITEM_PRICES, travel: TRAVEL_RATE, times: ITEM_TIMES, params: SETTINGS, maps: MAPS }));
+}
+function rebuildDatalist() {
+    const dl = $('item-list');
+    dl.innerHTML = '';
+    Object.keys(ITEM_PRICES).forEach(k => { const o = document.createElement('option'); o.value = k; dl.appendChild(o); });
+}
+function autoPriceFor(key) {
+    if (key === 'nuitVeille' || key === 'nuitSoir' || key === 'nuitInter') return ITEM_PRICES["Frais d'hébergement (1 nuit)"] || 230;
+    if (key === 'marioExtra') return ITEM_PRICES["Heures d'animation supplémentaires"] || 50;
+    return ITEM_PRICES["Repas"] || 20;
+}
+// Réapplique les réglages à toutes les soumissions ouvertes
+function refreshAll() {
+    opts.forEach(opt => {
+        opt.el.querySelectorAll('tr[data-auto-key]').forEach(tr => {
+            tr.querySelector('.c-price').value = tr.dataset.fournis === '1' ? 0 : autoPriceFor(tr.dataset.autoKey);
+            calcRow(tr);
+        });
+    });
+    opts.forEach(opt => updateDeplRow(opt));
+    renderQuickPackages();
+}
+function onSettingsChange() {
+    saveSettings();
+    rebuildDatalist();
+    refreshAll();
+    const el = $('set-saved');
+    if (el) { el.textContent = 'sauvegardé ✓'; clearTimeout(el._t); el._t = setTimeout(() => el.textContent = '', 1500); }
+}
+
+const PARAM_DEFS = [
+    ['speed',           'Vitesse moyenne de route',                          'km/h',     1],
+    ['inclusH',         "Heures d'animation incluses (Mario / Arcade)",      'h',        0.25],
+    ['nuitDepartAvant', 'Nuité la veille si départ avant',                   'h (heure)',1],
+    ['nuitRetourApres', 'Nuité le soir si retour après',                     'h du matin',1],
+    ['nuitTravailMax',  'Nuité le soir si route + travail dépasse',          'h',        0.5],
+    ['nuitDuree',       "Durée d'une nuité",                                 'h',        0.5],
+    ['dinerApres',      'Dîner si animation dépasse',                        'h',        0.5],
+    ['souperApres',     'Souper si animation dépasse',                       'h',        0.5],
+    ['montageAvant',    'Avertir si montage commence avant',                 'h (heure)',1],
+];
+const ITEM_TIME_LABELS = {
+    "Team Mario Bros (3h inclus)": 'Team Mario Bros',
+    "Arcade Géante (journée)":     'Arcade Géante',
+    "Ajout de Mini-Arcade":        'Mini-Arcade',
+};
+
+function renderSettings() {
+    const root = $('tab-reglages');
+    root.innerHTML = '';
+
+    function section(title) {
+        const sec = document.createElement('div');
+        sec.className = 'set-sec';
+        const t = document.createElement('div');
+        t.className = 'set-title'; t.textContent = title;
+        sec.appendChild(t);
+        root.appendChild(sec);
+        return sec;
+    }
+    function numInput(value, step, onInput) {
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.className = 'set-inp'; inp.step = step; inp.min = 0;
+        inp.value = value;
+        inp.addEventListener('input', () => { onInput(parseFloat(inp.value) || 0); onSettingsChange(); });
+        return inp;
+    }
+    function row(sec, label, inp, unit, extra) {
+        const r = document.createElement('div');
+        r.className = 'set-row';
+        const l = document.createElement('span'); l.className = 'set-lbl'; l.textContent = label;
+        const u = document.createElement('span'); u.className = 'set-unit'; u.textContent = unit || '';
+        r.append(l, inp, u);
+        if (extra) r.appendChild(extra);
+        sec.appendChild(r);
+    }
+
+    // Prix
+    const sp = section('PRIX');
+    Object.keys(ITEM_PRICES).forEach(name => {
+        let del = null;
+        if (!(name in DEFAULTS.prices)) {
+            del = document.createElement('button');
+            del.className = 'set-btn'; del.textContent = '✕'; del.title = 'Supprimer cet item';
+            del.addEventListener('click', () => { delete ITEM_PRICES[name]; onSettingsChange(); renderSettings(); });
+        }
+        row(sp, name, numInput(ITEM_PRICES[name], 0.01, v => { ITEM_PRICES[name] = v; }), '$', del);
+    });
+    const addRow = document.createElement('div');
+    addRow.className = 'set-row';
+    addRow.innerHTML = '<input type="text" class="set-inp set-name" placeholder="Nouvel item…"><input type="number" class="set-inp" placeholder="prix" step="0.01" min="0"><span class="set-unit">$</span>';
+    const addBtn = document.createElement('button');
+    addBtn.className = 'set-btn'; addBtn.textContent = '+ Ajouter';
+    addBtn.addEventListener('click', () => {
+        const n = addRow.querySelector('.set-name').value.trim();
+        const p = parseFloat(addRow.querySelector('input[type="number"]').value);
+        if (!n || isNaN(p)) return;
+        ITEM_PRICES[n] = p; onSettingsChange(); renderSettings();
+    });
+    addRow.appendChild(addBtn);
+    sp.appendChild(addRow);
+
+    // Déplacement
+    const st = section('DÉPLACEMENT ($ / km)');
+    row(st, 'Tarif normal',            numInput(TRAVEL_RATE.normal,     0.01, v => { TRAVEL_RATE.normal = v; }),     '$/km');
+    row(st, 'Tarif avec Arcade Géante', numInput(TRAVEL_RATE.avecArcade, 0.01, v => { TRAVEL_RATE.avecArcade = v; }), '$/km');
+
+    // Montage / démontage
+    const sm = section('MONTAGE / DÉMONTAGE');
+    Object.keys(ITEM_TIMES).forEach(name => {
+        const label = ITEM_TIME_LABELS[name] || name;
+        row(sm, label + ' — montage',   numInput(ITEM_TIMES[name].mont,   0.25, v => { ITEM_TIMES[name].mont = v; }),   'h');
+        row(sm, label + ' — démontage', numInput(ITEM_TIMES[name].demont, 0.25, v => { ITEM_TIMES[name].demont = v; }), 'h');
+    });
+    const smn = document.createElement('div');
+    smn.className = 'set-note';
+    smn.textContent = "S'applique aux nouvelles lignes ajoutées (les lignes existantes gardent leurs heures).";
+    sm.appendChild(smn);
+
+    // Règles
+    const sr = section('RÈGLES AUTOMATIQUES (nuités, repas, heures)');
+    PARAM_DEFS.forEach(([key, label, unit, step]) => {
+        row(sr, label, numInput(SETTINGS[key], step, v => { SETTINGS[key] = v; }), unit);
+    });
+
+    // Google Maps
+    const sg = section('GOOGLE MAPS (calcul des distances)');
+    const mapsRow = (label, type, placeholder, field) => {
+        const inp = document.createElement('input');
+        inp.type = type; inp.className = 'set-inp set-name'; inp.placeholder = placeholder; inp.value = MAPS[field];
+        inp.autocomplete = 'off';
+        inp.addEventListener('input', () => { MAPS[field] = inp.value.trim(); saveSettings(); });
+        const r = document.createElement('div'); r.className = 'set-row';
+        const l = document.createElement('span'); l.className = 'set-lbl'; l.style.flex = '0 0 150px'; l.textContent = label;
+        r.append(l, inp); sg.appendChild(r);
+    };
+    mapsRow('Adresse de départ', 'text', 'ex: 123 rue Exemple, Ville, QC', 'home');
+    mapsRow('Clé API Google', 'password', 'AIza…  (Routes API activée)', 'key');
+    const gn = document.createElement('div');
+    gn.className = 'set-note';
+    gn.textContent = (MAPS_FILE.key ? "Clé et adresse chargées depuis maps-config.js. " : "Astuce : mets-les dans maps-config.js (non publié sur GitHub) pour ne plus les retaper. ") + "Utilise l'API Routes (traversiers évités). La clé n'est envoyée qu'à Google.";
+    sg.appendChild(gn);
+
+    // Actions
+    const sa = section('ACTIONS');
+    const note = document.createElement('div');
+    note.className = 'set-note';
+    note.textContent = "Les réglages sont sauvegardés automatiquement dans ce navigateur. La V2 n'est pas affectée.";
+    sa.appendChild(note);
+    const ar = document.createElement('div');
+    ar.className = 'set-row';
+    const reset = document.createElement('button');
+    reset.className = 'set-btn'; reset.textContent = 'Réinitialiser aux valeurs par défaut (prices.js)';
+    reset.addEventListener('click', () => {
+        if (!confirm('Remettre tous les prix et règles aux valeurs par défaut ?')) return;
+        replaceObj(ITEM_PRICES, DEFAULTS.prices);
+        Object.assign(TRAVEL_RATE, DEFAULTS.travel);
+        replaceObj(ITEM_TIMES, DEFAULTS.times);
+        Object.assign(SETTINGS, SETTINGS_DEFAULT);
+        localStorage.removeItem(LS_KEY);
+        rebuildDatalist(); refreshAll(); renderSettings();
+    });
+    const saved = document.createElement('span');
+    saved.id = 'set-saved'; saved.className = 'set-saved';
+    ar.append(reset, saved);
+    sa.appendChild(ar);
+}
+
+loadSettings();
+LEGACY_DUPES.forEach(k => delete ITEM_PRICES[k]);   // aussi dans les réglages déjà sauvegardés
+rebuildDatalist();
+
+let quickDry = false;   // simulation (aperçu RAPIDE) : pas de rendu / focus
+let optCount = 0;
+let tlItemIdCounter = 0;
+const opts = [];
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+function fmt(n) {
+    n = parseFloat(n) || 0;
+    return n.toFixed(2) + '$';
+}
+function round15(mins) { return Math.ceil(mins / 15) * 15; }
+function minsToDur(mins) {
+    if (!mins || mins <= 0) return '';
+    const h = Math.floor(mins / 60), m = mins % 60;
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+}
+function parseDur(str) {
+    if (!str) return 0;
+    str = str.trim().toLowerCase();
+    const colonFmt = str.match(/^(\d+):(\d{2})$/);
+    if (colonFmt) return parseInt(colonFmt[1]) * 60 + parseInt(colonFmt[2]);
+    const hm = str.match(/^(\d+)h(\d*)/);
+    if (hm) return parseInt(hm[1]) * 60 + (parseInt(hm[2]) || 0);
+    const dec = str.match(/^(\d+\.?\d*)/);
+    if (dec) return Math.round(parseFloat(dec[1]) * 60);
+    return 0;
+}
+function timeToMins(str) {
+    if (!str) return null;
+    const [h, m] = str.split(':').map(Number);
+    return h * 60 + (m || 0);
+}
+function minsToTime(m) {
+    m = ((m % 1440) + 1440) % 1440;
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+function timeLabel(m) {
+    const suffix = m < 0 ? ' (veille)' : m >= 1440 ? ' (lendemain)' : '';
+    return minsToTime(m) + suffix;
+}
+
+// ── Option tabs ────────────────────────────────────────────────────────────────
+let activeOptId = null;
+
+function getOptLabel(opt) {
+    return opt.el.querySelector('.opt-title-input').value.trim() || opt.el.querySelector('.opt-num').textContent;
+}
+
+function renderOptTabs() {
+    const bar = $('opt-tabs');
+    if (!bar || quickDry) return;
+    bar.innerHTML = '';
+    opts.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'opt-tab' + (opt.id === activeOptId ? ' active' : '');
+        btn.innerHTML = `<span class="opt-tab-lbl">${getOptLabel(opt)}</span><span class="opt-tab-rm">×</span>`;
+        btn.addEventListener('click', () => setActiveOpt(opt.id));
+        btn.querySelector('.opt-tab-rm').addEventListener('click', e => {
+            e.stopPropagation();
+            deleteOpt(opt.id);
+        });
+        bar.appendChild(btn);
+    });
+}
+
+function setActiveOpt(id) {
+    activeOptId = id;
+    opts.forEach(opt => { opt.el.style.display = opt.id === id ? '' : 'none'; });
+    renderOptTabs();
+}
+
+// ── Dates additionnelles (groupes) ─────────────────────────────────────────────
+// Une "date" additionnelle est une soumission complète (activités, extras, horaire, repas/nuités)
+// rattachée à une option principale. Seuls les frais de déplacement (essence) sont partagés.
+function rootOf(opt) { return opt.parent || opt; }
+function groupMembers(opt) {
+    const root = rootOf(opt);
+    return opts.filter(o => o === root || o.parent === root);
+}
+function renumberOpts() {
+    let r = 0;
+    opts.forEach(o => {
+        const num = o.el.querySelector('.opt-num');
+        const members = groupMembers(o);
+        if (o.parent) num.textContent = `↳ DATE ${members.indexOf(o) + 1}`;
+        else { r++; num.textContent = `OPTION ${r}` + (members.length > 1 ? ' · DATE 1' : ''); }
+    });
+}
+function nextMember(opt) {
+    const members = groupMembers(opt);
+    return members[members.indexOf(opt) + 1] || null;
+}
+// Une date "couvre" la nuit du soir si elle a déjà sa propre nuité du soir (auto ou manuelle)
+function hasEveningNight(opt) {
+    if (opt.autoState && opt.autoState.nuitSoir) return true;
+    return [...opt.regions.postAnim, ...opt.regions.retour].some(i => i.kind === 'nuit');
+}
+function addDate(srcOpt) {
+    createOpt(rootOf(srcOpt));
+}
+
+function deleteOpt(id) {
+    const target = opts.find(o => o.id === id);
+    if (!target) return;
+    const idx = opts.indexOf(target);
+    const toRemove = target.parent ? [target] : groupMembers(target);
+    if (!target.parent && toRemove.length > 1 && !confirm(`Supprimer cette option et ses ${toRemove.length - 1} date(s) additionnelle(s) ?`)) return;
+    const root = target.parent;
+    toRemove.forEach(o => { o.el.remove(); opts.splice(opts.indexOf(o), 1); });
+    renumberOpts();
+    if (toRemove.some(o => o.id === activeOptId)) {
+        const next = opts[Math.min(idx, opts.length - 1)];
+        activeOptId = next ? next.id : null;
+        if (next) next.el.style.display = '';
+    }
+    if (root) updateDeplRow(root);
+    renderOptTabs();
+    regenerate();
+}
+
+// ── Row calculation ────────────────────────────────────────────────────────────
+function calcRow(tr) {
+    const qty      = parseFloat(tr.querySelector('.c-qty').value)      || 0;
+    const price    = parseFloat(tr.querySelector('.c-price').value)    || 0;
+    const discType = tr.querySelector('.c-disc-type').value;
+    const discVal  = parseFloat(tr.querySelector('.c-disc').value)     || 0;
+    const sub = qty * price;
+    let total;
+    if (discType === '%')      total = sub * (1 - discVal / 100);
+    else if (discType === '$') total = Math.max(0, sub - discVal);
+    else                       total = Math.max(0, qty - discVal) * price;
+    tr.querySelector('.c-sub').textContent   = qty && price ? fmt(sub)   : '—';
+    tr.querySelector('.c-total').textContent = qty && price ? fmt(total) : '—';
+    return total;
+}
+
+function calcOpt(opt) {
+    let sub = 0;
+    opt.el.querySelectorAll('tbody tr').forEach(tr => { sub += calcRow(tr); });
+    const discPct = parseFloat(opt.el.querySelector('.opt-disc').value) || 0;
+    const discAmt = sub * discPct / 100;
+    const total   = sub - discAmt;
+    opt.el.querySelector('.opt-disc-line').textContent = discPct > 0 ? `= −${fmt(discAmt)}` : '';
+    opt.el.querySelector('.opt-sub-val').textContent   = fmt(sub);
+    opt.el.querySelector('.opt-total-val').textContent = fmt(total);
+    regenerate();
+}
+
+// ── Update depl row ────────────────────────────────────────────────────────────
+function optHasArcade(opt) {
+    let has = false;
+    opt.el.querySelectorAll('tbody tr:not([data-fixed]) .c-item').forEach(inp => {
+        const v = inp.value.toLowerCase();
+        if (v.includes('arcade géante') || v.includes('arcade geante')) has = true;
+    });
+    return has;
+}
+
+// Calcul de la route : maison → date 1 → date 2 → … → maison.
+// R[i].T = km totaux du trajet incluant les dates 1..i ; R[i].detour = km ajoutés par la date i.
+function routeCalc(members) {
+    const n = v => parseFloat(v) || 0;
+    const R = [];
+    members.forEach((m, i) => {
+        const from = n(m.km.from);
+        if (i === 0) {
+            const back = m.km.back !== '' ? n(m.km.back) : from;
+            R.push({ from, back, detourAuto: from + back, detour: from + back, T: from + back });
+            return;
+        }
+        const prev = R[i - 1];
+        const back = m.km.back !== '' ? n(m.km.back) : R[0].from;
+        const detourAuto = Math.max(0, from + back - prev.back);
+        const detour = m.km.detour !== '' ? n(m.km.detour) : detourAuto;
+        R.push({ from, back, detourAuto, detour, T: prev.T + detour });
+    });
+    return R;
+}
+
+function updateGasBars(members, R, pays) {
+    const N = members.length, root = members[0];
+    const f = n => (Math.round(n * 100) / 100).toString();
+    members.forEach((m, i) => {
+        const bar = m.el.querySelector('.gas-bar');
+        bar.style.display = N > 1 ? '' : 'none';
+        if (N <= 1) return;
+        bar.querySelector('.gas-n').textContent = N;
+        bar.querySelector('.gas-mode').value = root.gasMode;
+        const setV = (cls, val) => { const e = bar.querySelector(cls); if (document.activeElement !== e) e.value = val; };
+        setV('.gas-from', m.km.from); setV('.gas-back', m.km.back); setV('.gas-detour', m.km.detour);
+        bar.querySelector('.gas-l-from').textContent = i === 0 ? 'Maison → ce lieu' : 'Depuis la date précédente';
+        bar.querySelector('.gas-back').placeholder = i === 0 ? '= aller' : f(R[0].from);
+        bar.querySelector('.gas-detour').placeholder = i === 0 ? '' : 'auto ' + f(R[i].detourAuto);
+        bar.querySelector('.gas-detour-wrap').style.display = i === 0 ? 'none' : '';
+        bar.querySelector('.gas-sum').textContent =
+            `Trajet total ${f(R[N - 1].T)} km` +
+            (root.gasMode === 'diff' && i > 0 ? ` · détour de cette date : ${f(R[i].detour)} km` : '') +
+            ` · déplacement facturé à cette date : ${fmt(pays[i])}`;
+    });
+}
+
+// Frais de déplacement d'un groupe de dates.
+//  • divisé  : tout le trajet, au tarif arcade si une date a l'arcade, divisé également
+//  • diff    : date 1 paye son trajet seule ; chaque date suivante paye (coût du trajet avec elle) − (coût sans elle),
+//              soit son détour au tarif courant + le supplément de tarif (arcade) sur le trajet précédent
+function updateDeplRow(opt) {
+    const root    = rootOf(opt);
+    const members = groupMembers(opt);
+    const N       = members.length;
+    const rowOf   = (o, key) => o.el.querySelector(`tr[data-fixed="${key}"]`);
+
+    if (N > 1 && !root.gasActive) {
+        root.km.from = rowOf(root, 'depl-aller').querySelector('.c-qty').value;
+        root.km.back = rowOf(root, 'depl-retour').querySelector('.c-qty').value;
+        root.gasActive = true;
+    } else if (N === 1 && root.gasActive) {
+        rowOf(root, 'depl-aller').querySelector('.c-qty').value  = root.km.from;
+        rowOf(root, 'depl-retour').querySelector('.c-qty').value = root.km.back;
+        root.gasActive = false;
+    }
+
+    const arcade = members.map(optHasArcade);
+    const rN = TRAVEL_RATE.normal, rA = TRAVEL_RATE.avecArcade;
+    const R = N > 1 ? routeCalc(members) : null;
+    const pays = [];
+
+    members.forEach((m, i) => {
+        const rowA = rowOf(m, 'depl-aller'), rowR = rowOf(m, 'depl-retour');
+        if (!rowA || !rowR) return;
+        let nameA = 'Frais de déplacement (aller)', nameR = 'Frais de déplacement (retour)';
+        let qtyA, qtyR, priceA, priceR, durA = null, durR = null;
+        const n = v => parseFloat(v) || 0;
+
+        if (N === 1) {
+            qtyA = n(rowA.querySelector('.c-qty').value); qtyR = n(rowR.querySelector('.c-qty').value);
+            priceA = priceR = arcade[0] ? rA : rN;
+            durA = qtyA; durR = qtyR;
+        } else {
+            durA = R[i].from;
+            durR = i < N - 1 ? R[i + 1].from : R[i].back;
+            if (root.gasMode === 'divise') {
+                const rate = arcade.some(Boolean) ? rA : rN;
+                const last = R[N - 1];
+                qtyA = (last.T - last.back) / N; qtyR = last.back / N;
+                priceA = priceR = rate;
+            } else if (i === 0) {
+                qtyA = R[0].from; qtyR = R[0].back;
+                priceA = priceR = arcade[0] ? rA : rN;
+            } else {
+                const rateK = arcade.slice(0, i + 1).some(Boolean) ? rA : rN;
+                const rateP = arcade.slice(0, i).some(Boolean) ? rA : rN;
+                nameA = 'Frais de déplacement (détour)';
+                nameR = 'Frais de déplacement (supplément tarif arcade sur le trajet)';
+                qtyA = R[i].detour; priceA = rateK;
+                qtyR = rateK > rateP ? R[i - 1].T : 0; priceR = Math.round((rateK - rateP) * 100) / 100;
+            }
+        }
+
+        rowA.querySelector('.c-item').value = nameA;
+        rowR.querySelector('.c-item').value = nameR;
+        rowA.querySelector('.c-price').value = priceA;
+        rowR.querySelector('.c-price').value = priceR;
+        const qa = rowA.querySelector('.c-qty'), qr = rowR.querySelector('.c-qty');
+        if (N > 1) {
+            qa.value = Math.round(qtyA * 100) / 100; qr.value = Math.round(qtyR * 100) / 100;
+            qa.disabled = qr.disabled = true;
+        } else {
+            qa.disabled = qr.disabled = false;
+        }
+        const da = rowA.querySelector('.c-aller'), dr = rowR.querySelector('.c-retour');
+        da.disabled = dr.disabled = false;
+        if (durA > 0) da.value = minsToDur(round15(durA / SETTINGS.speed * 60)); else if (N > 1) da.value = '';
+        if (durR > 0) dr.value = minsToDur(round15(durR / SETTINGS.speed * 60)); else if (N > 1) dr.value = '';
+        calcRow(rowA); calcRow(rowR);
+        pays.push(qtyA * priceA + qtyR * priceR);
+    });
+    if (N > 1) updateGasBars(members, R, pays); else updateGasBars(members, null, pays);
+    members.forEach(m => { calcOpt(m); calcTimes(m); });
+}
+
+// ── Time calculations ──────────────────────────────────────────────────────────
+function calcTimes(opt) {
+    const el = opt.el;
+    let totMont = 0, totDemont = 0, minDebut = null, maxFin = null;
+    el.querySelectorAll('tbody tr:not([data-fixed])').forEach(tr => {
+        totMont   += timeToMins(tr.querySelector('.c-mont')?.value)   || 0;
+        totDemont += timeToMins(tr.querySelector('.c-demont')?.value) || 0;
+        const d = timeToMins(tr.querySelector('.c-debut')?.value);
+        const f = timeToMins(tr.querySelector('.c-fin')?.value);
+        if (d !== null && (minDebut === null || d < minDebut)) minDebut = d;
+        if (f !== null && (maxFin   === null || f > maxFin))   maxFin   = f;
+    });
+    const allerRow  = el.querySelector('tr[data-fixed="depl-aller"]');
+    const retourRow = el.querySelector('tr[data-fixed="depl-retour"]');
+    const allerMins  = allerRow  ? parseDur(allerRow.querySelector('.c-aller').value)   : 0;
+    const retourMins = retourRow ? parseDur(retourRow.querySelector('.c-retour').value) : 0;
+    const montMins   = totMont;
+    const demontMins = totDemont;
+    const animMins   = minDebut !== null && maxFin !== null ? maxFin - minDebut : null;
+
+    const R = opt.regions;
+
+    // Duration of an inserted item
+    function itemDur(item) {
+        if (item.kind === 'pause') return parseDur(item.dur) || 0;
+        if (item.kind === 'nuit') {
+            const cin  = timeToMins(item.checkin);
+            const cout = timeToMins(item.checkout);
+            if (cin !== null && cout !== null) {
+                let d = cout - cin; if (d <= 0) d += 1440; return d;
+            }
+        }
+        return 0;
+    }
+
+    // Sum durations for preAnim and postAnim regions (pure duration-based)
+    const preAnimExtra  = R.preAnim.reduce((s, i)  => s + itemDur(i), 0);
+    const postAnimExtra = R.postAnim.reduce((s, i) => s + itemDur(i), 0);
+    const animExtra     = R.anim.reduce((s, i)     => s + itemDur(i), 0);
+
+    // Anchor times
+    const debutAnim = minDebut;
+    const finAnim   = maxFin;
+    const arrivee   = debutAnim !== null ? debutAnim - montMins - preAnimExtra : null;
+    const qLieu     = finAnim   !== null ? finAnim   + demontMins + postAnimExtra : null;
+
+    // Backward walk through aller region (from arrivee toward depart-maison)
+    // If a nuit has checkin set, it anchors the cursor position
+    let tAller = arrivee;
+    if (tAller !== null) {
+        [...R.aller].reverse().forEach(item => {
+            if (tAller === null) return;
+            if (item.kind === 'nuit' && item.checkin) {
+                const cin = timeToMins(item.checkin);
+                const w   = ((tAller % 1440) + 1440) % 1440;
+                tAller = cin > w ? cin - 1440 : cin;
+            } else {
+                tAller -= itemDur(item);
+            }
+        });
+    }
+    const depart = tAller !== null && allerMins > 0 ? tAller - allerMins : null;
+
+    // Forward walk through retour region (from qLieu toward retour-maison)
+    // If a nuit has checkout set, it anchors the cursor position
+    let tRetour = qLieu;
+    if (tRetour !== null) {
+        R.retour.forEach(item => {
+            if (tRetour === null) return;
+            if (item.kind === 'nuit' && item.checkout) {
+                const cout = timeToMins(item.checkout);
+                const w    = ((tRetour % 1440) + 1440) % 1440;
+                tRetour = cout < w ? cout + 1440 : cout;
+            } else {
+                tRetour += itemDur(item);
+            }
+        });
+    }
+    const retour = tRetour !== null && retourMins > 0 ? tRetour + retourMins : null;
+
+    // Update fixed display elements
+    const setT = (sel, val) => { const e = el.querySelector(sel); if (e) e.textContent = val !== null ? timeLabel(val) : '—'; };
+    const setD = (sel, mins) => { const e = el.querySelector(sel); if (e) e.textContent = mins ? minsToDur(mins) : '—'; };
+
+    setT('.tc-depart-maison', depart);
+    setD('.tc-seg-aller',     allerMins);
+    setT('.tc-arrivee',       arrivee);
+    setD('.tc-seg-montage',   montMins);
+    setT('.tc-debut-anim',    debutAnim);
+    setD('.tc-seg-anim',      animMins);
+    setT('.tc-fin-anim',      finAnim);
+    setD('.tc-seg-demontage', demontMins);
+    setT('.tc-depart-lieu',   qLieu);
+    setD('.tc-seg-retour',    retourMins);
+    setT('.tc-retour-maison', retour);
+
+    // Update nuit durations in inserted blocks
+    ['aller','preAnim','anim','postAnim','retour'].forEach(key => {
+        R[key].forEach(item => {
+            if (item.kind !== 'nuit' || !item._el) return;
+            const durEl = item._el.querySelector('.tc-nuit-dur');
+            if (durEl) {
+                const d = itemDur(item);
+                durEl.textContent = d > 0 ? minsToDur(d) : '—';
+            }
+        });
+    });
+
+    opt.times = { arrivee, debutAnim, finAnim, montMins, demontMins, qLieu, depart, retour, animMins, allerMins, retourMins };
+    updateAutoItems(opt);
+    regenerate();
+}
+
+// ── Auto items ─────────────────────────────────────────────────────────────────
+function updateTotals(opt) {
+    let sub = 0;
+    opt.el.querySelectorAll('tbody tr').forEach(tr => { sub += calcRow(tr); });
+    const discPct = parseFloat(opt.el.querySelector('.opt-disc').value) || 0;
+    const discAmt = sub * discPct / 100;
+    const total   = sub - discAmt;
+    opt.el.querySelector('.opt-disc-line').textContent = discPct > 0 ? `= −${fmt(discAmt)}` : '';
+    opt.el.querySelector('.opt-sub-val').textContent   = fmt(sub);
+    opt.el.querySelector('.opt-total-val').textContent = fmt(total);
+}
+
+function addAutoRow(opt, key, item, price, qty = 1) {
+    const tbody = opt.el.querySelector('.lines-table tbody');
+    const tr = document.createElement('tr');
+    tr.classList.add('auto-row');
+    tr.dataset.autoKey = key;
+    tr.innerHTML = `
+        <td><input type="number" class="c-qty" value="${qty}" min="0" step="0.25"></td>
+        <td><input type="text" class="c-item" value="${item}" disabled></td>
+        <td><input type="number" class="c-price" value="${price}" min="0" step="0.01"></td>
+        <td><span class="c-sub">—</span></td>
+        <td>
+            <div class="disc-cell">
+                <select class="c-disc-type">
+                    <option value="%">%</option>
+                    <option value="$">$</option>
+                    <option value="q">Qté</option>
+                </select>
+                <input type="number" class="c-disc" value="0" min="0" step="1">
+            </div>
+        </td>
+        <td><span class="c-total">—</span></td>
+        <td class="td-sep"><input type="text" disabled placeholder="—"></td>
+        <td><input type="time" step="900" disabled></td>
+        <td><input type="time" step="3600" disabled></td>
+        <td><input type="time" step="3600" disabled></td>
+        <td><input type="time" step="900" disabled></td>
+        <td><input type="text" class="dur-input" disabled placeholder="—"></td>
+        <td><button class="btn-del-line" disabled>×</button></td>
+    `;
+    tr.querySelectorAll('.c-qty, .c-price').forEach(i => {
+        i.addEventListener('input', () => { calcRow(tr); updateTotals(opt); regenerate(); });
+    });
+    tr.querySelectorAll('.c-disc, .c-disc-type').forEach(i => {
+        i.addEventListener('input',  () => { calcRow(tr); updateTotals(opt); regenerate(); });
+        i.addEventListener('change', () => { calcRow(tr); updateTotals(opt); regenerate(); });
+    });
+    calcRow(tr);
+    const firstFixed = tbody.querySelector('.fixed-row');
+    if (firstFixed) tbody.insertBefore(tr, firstFixed);
+    else tbody.appendChild(tr);
+    return tr;
+}
+
+function renderAutoInfo(opt, conds) {
+    const el = opt.el.querySelector('.auto-info');
+    if (!el) return;
+    const { nuitVeille, nuitSoir, rawNuitVeille, rawNuitSoir, nuitSoirLate, nuitSoirLong, dejeuner, diner, souper,
+            totalRoadWork, animMins, depart, retour, qLieu, retourMins, montageAvant7h, rawNuitInter, nuitInter, prevEvening, restInfo } = conds;
+    const T = opt.times;
+    el.innerHTML = '';
+    const chipEls = [];
+
+    function textChip(text) {
+        const s = document.createElement('span');
+        s.className = 'auto-chip';
+        s.textContent = text;
+        return s;
+    }
+    function toggleBtn(label, title, onClick) {
+        const b = document.createElement('button');
+        b.className = 'auto-chip-toggle';
+        b.textContent = label;
+        b.title = title;
+        b.addEventListener('click', onClick);
+        return b;
+    }
+
+    if (rawNuitVeille && depart !== null) {
+        if (nuitVeille) {
+            const checkout = T.arrivee;
+            const checkin  = checkout !== null ? checkout - SETTINGS.nuitDuree * 60 : null;
+            let s = `Nuité veille · départ ${timeLabel(depart)} avant ${SETTINGS.nuitDepartAvant}h`;
+            if (checkin !== null && checkout !== null)
+                s += ` · dodo ${timeLabel(checkin)} → ${timeLabel(checkout)}`;
+            const chip = textChip(s);
+            chip.appendChild(toggleBtn('✕ retirer', 'Retirer cette nuité (conduire plutôt)', () => {
+                opt.nuitDisabled.veille = true; calcTimes(opt);
+            }));
+            chipEls.push(chip);
+        } else {
+            const chip = textChip('Nuité veille retirée (conduite)');
+            chip.classList.add('auto-chip-off');
+            chip.appendChild(toggleBtn('↺ réactiver', 'Réactiver la nuité auto', () => {
+                opt.nuitDisabled.veille = false; calcTimes(opt);
+            }));
+            chipEls.push(chip);
+        }
+    }
+    if (rawNuitSoir) {
+        if (nuitSoir) {
+            let reason = '';
+            if (nuitSoirLate && retour !== null) reason = `retour prévu ${timeLabel(retour)} après ${SETTINGS.nuitRetourApres}h`;
+            else if (nuitSoirLong) { const h = Math.floor(totalRoadWork/60), m = totalRoadWork%60; reason = `${h}h${m?String(m).padStart(2,'0'):''} route+travail >${SETTINGS.nuitTravailMax}h`; }
+            const checkin  = qLieu !== null ? qLieu : null;
+            const checkout = checkin !== null ? checkin + SETTINGS.nuitDuree * 60 : null;
+            const retourM  = retourMins || 0;
+            let s = `Nuité soir · ${reason}`;
+            if (checkin !== null && checkout !== null)
+                s += ` · dodo ${timeLabel(checkin)} → ${timeLabel(checkout)}, retour ${timeLabel(checkout + retourM)}`;
+            const chip = textChip(s);
+            chip.appendChild(toggleBtn('✕ retirer', 'Retirer cette nuité (conduire plutôt)', () => {
+                opt.nuitDisabled.soir = true; calcTimes(opt);
+            }));
+            chipEls.push(chip);
+        } else {
+            const chip = textChip('Nuité soir retirée (conduite)');
+            chip.classList.add('auto-chip-off');
+            chip.appendChild(toggleBtn('↺ réactiver', 'Réactiver la nuité auto', () => {
+                opt.nuitDisabled.soir = false; calcTimes(opt);
+            }));
+            chipEls.push(chip);
+        }
+    }
+    if (restInfo) {
+        const m = restInfo.mins;
+        const chip = textChip(m <= 0
+            ? `⚠ Les horaires se chevauchent : il faut partir à ${timeLabel(restInfo.start)} mais la date précédente finit à ${timeLabel(restInfo.endPrev)}`
+            : `⚠ Nuité raccourcie à ${minsToDur(m).replace(':', 'h')} (fin date précédente ${timeLabel(restInfo.endPrev)} → départ ${timeLabel(restInfo.start)}) au lieu de ${SETTINGS.nuitDuree}h`);
+        chip.classList.add('auto-chip-warn');
+        chipEls.push(chip);
+    }
+    if (rawNuitInter) {
+        if (prevEvening) {
+            chipEls.push(textChip('Nuité entre les dates · déjà couverte par la date précédente'));
+        } else if (nuitInter) {
+            const chip = textChip('Nuité entre les dates (pas de retour à la maison) + déjeuner + souper');
+            chip.appendChild(toggleBtn('✕ retirer', 'Retirer cette nuité', () => { opt.nuitDisabled.inter = true; calcTimes(opt); }));
+            chipEls.push(chip);
+        } else {
+            const chip = textChip('Nuité entre les dates retirée');
+            chip.classList.add('auto-chip-off');
+            chip.appendChild(toggleBtn('↺ réactiver', 'Réactiver la nuité', () => { opt.nuitDisabled.inter = false; calcTimes(opt); }));
+            chipEls.push(chip);
+        }
+    }
+    if (dejeuner && !nuitInter) chipEls.push(textChip('Déjeuner · nuité veille'));
+    if (diner && animMins !== null) {
+        const h = Math.floor(animMins/60), m = animMins%60;
+        chipEls.push(textChip(`Dîner · ${h}h${m?String(m).padStart(2,'0'):''}min d'anim >${SETTINGS.dinerApres}h`));
+    }
+    if (souper) {
+        if (animMins !== null && animMins > SETTINGS.souperApres * 60) {
+            const h = Math.floor(animMins/60), m = animMins%60;
+            chipEls.push(textChip(`Souper · ${h}h${m?String(m).padStart(2,'0'):''}min d'anim >${SETTINGS.souperApres}h`));
+        } else {
+            chipEls.push(textChip(nuitInter && !nuitSoir ? 'Souper · nuité entre les dates' : 'Souper · nuité soir'));
+        }
+    }
+
+    if (montageAvant7h && T && T.arrivee !== null) {
+        chipEls.push(textChip(`⚠ Montage à ${timeLabel(T.arrivee)} (avant ${SETTINGS.montageAvant}h) — montage la veille au soir ou tôt matin ?`));
+    }
+
+    if (chipEls.length === 0) {
+        el.innerHTML = '<span class="auto-empty">Aucun ajout auto · remplir les temps de déplacement et d\'animation</span>';
+        return;
+    }
+    const label = document.createElement('span');
+    label.className = 'auto-label';
+    label.textContent = 'AUTO';
+    el.appendChild(label);
+    chipEls.forEach(c => el.appendChild(c));
+}
+
+// Ajoute / met à jour / retire une ligne auto. Retourne true si quelque chose a changé.
+function syncAutoRow(opt, { key, needed, item, price, qty }) {
+    const existing = opt.el.querySelector(`tr[data-auto-key="${key}"]`);
+    if (needed && !existing) { addAutoRow(opt, key, item, price, qty); return true; }
+    if (needed && existing) {
+        const qtyInput = existing.querySelector('.c-qty');
+        if (parseFloat(qtyInput.value) !== qty) { qtyInput.value = qty; calcRow(existing); return true; }
+        return false;
+    }
+    if (!needed && existing) { existing.remove(); return true; }
+    return false;
+}
+
+function updateAutoItems(opt) {
+    const T = opt.times;
+    const allerMins  = T.allerMins  || 0;
+    const retourMins = T.retourMins || 0;
+    const montMins   = T.montMins   || 0;
+    const demontMins = T.demontMins || 0;
+    const animMins   = T.animMins;
+    const depart     = T.depart;
+    const retour     = T.retour;
+    const qLieu      = T.qLieu;
+
+    const totalRoadWork = allerMins + montMins + (animMins !== null ? animMins : 0) + demontMins + retourMins;
+    const hasData = allerMins > 0 || retourMins > 0 || animMins !== null;
+
+    const rawNuitVeille = !opt.parent && depart !== null && depart < SETTINGS.nuitDepartAvant * 60;
+    const nuitSoirLate  = retour !== null && retour > (24 + SETTINGS.nuitRetourApres) * 60;
+    const nuitSoirLong  = hasData && totalRoadWork > SETTINGS.nuitTravailMax * 60;
+    const rawNuitSoir   = nuitSoirLate || nuitSoirLong;
+
+    const nuitVeille = rawNuitVeille && !opt.nuitDisabled.veille;
+    const nuitSoir   = rawNuitSoir   && !opt.nuitDisabled.soir;
+
+    // Nuité entre deux dates : payée par la date suivante, sauf si la date précédente a déjà sa nuité du soir
+    const grp = groupMembers(opt);
+    const gIdx = grp.indexOf(opt);
+    const prevDate = gIdx > 0 ? grp[gIdx - 1] : null;
+    const rawNuitInter = !!prevDate;
+    const prevEvening  = prevDate ? hasEveningNight(prevDate) : false;
+    const nuitInter = rawNuitInter && !prevEvening && !opt.nuitDisabled.inter;
+
+    // Repos réellement disponible entre la fin de la date précédente et notre départ vers cette date
+    let restInfo = null;
+    if (prevDate && prevDate.times && prevDate.times.qLieu !== null && T.arrivee !== null) {
+        const dPrev = prevDate.el.querySelector('.opt-date').value, dThis = opt.el.querySelector('.opt-date').value;
+        const days = dPrev && dThis ? Math.round((new Date(dThis + 'T12:00') - new Date(dPrev + 'T12:00')) / 86400000) : 1;
+        if (days >= 1) {
+            const start = T.arrivee - allerMins;
+            const mins  = start + days * 1440 - prevDate.times.qLieu;
+            if (mins < SETTINGS.nuitDuree * 60) restInfo = { mins, endPrev: prevDate.times.qLieu, start: start + days * 1440 };
+        }
+    }
+
+    const dejeuner = nuitVeille || nuitInter;
+    const diner    = animMins !== null && animMins > SETTINGS.dinerApres * 60;
+    const souper   = (animMins !== null && animMins > SETTINGS.souperApres * 60) || nuitSoir || nuitInter;
+
+    // Team Mario Bros et Arcade Géante (animée) : 3h incluses, heures supplémentaires au-delà
+    const hasExtraHoursItem = Array.from(opt.el.querySelectorAll('tbody tr:not([data-auto-key]) .c-item'))
+        .some(inp => {
+            const v = inp.value.toLowerCase();
+            return v.includes('team mario bros') || v.includes('arcade géante') || v.includes('arcade geante');
+        });
+    const extraHoursQty = hasExtraHoursItem && animMins !== null && animMins > SETTINGS.inclusH * 60
+        ? Math.ceil((animMins - SETTINGS.inclusH * 60) / 15) * 0.25
+        : 0;
+
+    const hebergementPrice = ITEM_PRICES["Frais d'hébergement (1 nuit)"] || 230;
+    const repasPrice       = ITEM_PRICES["Repas"] || 20;
+    const heureSuppPrice   = ITEM_PRICES["Heures d'animation supplémentaires"] || 50;
+
+    // Mode "divisé" : toutes les nuités auto du groupe sont mises en commun et divisées également
+    const grpAll = groupMembers(opt);
+    const nGrp = grpAll.length;
+    const sharedLodging = nGrp > 1 && rootOf(opt).gasMode === 'divise';
+    const countNights = st => (st ? (st.nuitVeille ? 1 : 0) + (st.nuitSoir ? 1 : 0) + (st.nuitInter ? 1 : 0) : 0);
+    const totalNights = grpAll.reduce((sum, m) => sum + (m === opt ? countNights({ nuitVeille, nuitSoir, nuitInter }) : countNights(m.autoState)), 0);
+    // Repas liés aux nuités (déjeuner après nuité veille / entre dates, souper avant nuité soir / entre dates) : mis en commun aussi
+    const animSouper = animMins !== null && animMins > SETTINGS.souperApres * 60;
+    const nightMeals = (dejeuner ? 1 : 0) + ((nuitSoir || nuitInter) && !animSouper ? 1 : 0);
+    const totalMeals = grpAll.reduce((sum, m) => sum + (m === opt ? nightMeals : ((m.autoState && m.autoState.nightMeals) || 0)), 0);
+    const sharedMealDef = () => ({ key: 'repasPart', needed: sharedLodging && totalMeals > 0, qty: totalMeals / nGrp,
+        item: `Repas (liés aux nuités, partagés entre ${nGrp} dates)`, price: repasPrice });
+    const sharedDef = () => ({ key: 'nuitsPart', needed: sharedLodging && totalNights > 0, qty: totalNights / nGrp,
+        item: `Hébergement (nuités partagées entre ${nGrp} dates)`, price: hebergementPrice });
+
+    const AUTO_DEFS = [
+        sharedDef(),
+        sharedMealDef(),
+        { key: 'nuitVeille',  needed: nuitVeille && !sharedLodging,    qty: 1,            item: "Hébergement (nuité veille)",           price: hebergementPrice },
+        { key: 'nuitInter',   needed: nuitInter && !sharedLodging,     qty: 1,            item: "Hébergement (nuité entre les dates)",  price: hebergementPrice },
+        { key: 'nuitSoir',    needed: nuitSoir && !sharedLodging,       qty: 1,            item: "Hébergement (nuité soir)",             price: hebergementPrice },
+        { key: 'dejeuner',    needed: dejeuner && !sharedLodging,       qty: 1,            item: "Repas (Déjeuner)",                     price: repasPrice },
+        { key: 'diner',       needed: diner,          qty: 1,            item: "Repas (Dîner)",                        price: repasPrice },
+        { key: 'souper',      needed: sharedLodging ? animSouper : souper,         qty: 1,            item: "Repas (Souper)",                       price: repasPrice },
+        { key: 'marioExtra',  needed: extraHoursQty > 0, qty: extraHoursQty, item: "Heures d'animation supplémentaires", price: heureSuppPrice },
+    ];
+
+    let changed = false;
+    AUTO_DEFS.forEach(def => { if (syncAutoRow(opt, def)) changed = true; });
+
+    // Repas fournis : les repas restent listés mais à 0$ (le prix revient à la normale si on désactive)
+    ['dejeuner', 'diner', 'souper', 'repasPart'].forEach(k => {
+        const tr = opt.el.querySelector(`tr[data-auto-key="${k}"]`);
+        if (!tr) return;
+        const wasProvided = tr.dataset.fournis === '1';
+        if (opt.mealsProvided && !wasProvided)      { tr.querySelector('.c-price').value = 0;          tr.dataset.fournis = '1'; calcRow(tr); changed = true; }
+        else if (!opt.mealsProvided && wasProvided) { tr.querySelector('.c-price').value = repasPrice; delete tr.dataset.fournis; calcRow(tr); changed = true; }
+    });
+
+    const montageAvant7h = T.arrivee !== null && T.arrivee < SETTINGS.montageAvant * 60;
+    opt.autoState = { nuitVeille, nuitSoir, nuitInter, montageAvant7h, nightMeals };
+    opt.autoRaw   = { rawNuitVeille, rawNuitSoir, rawNuitInter, prevEvening, restInfo };
+
+    // Répercute le nouveau total de nuités sur les autres dates du groupe (mode divisé)
+    grpAll.forEach(m => { if (m !== opt) { const c1 = syncAutoRow(m, sharedDef()), c2 = syncAutoRow(m, sharedMealDef()); if (c1 || c2) updateTotals(m); } });
+
+    if (changed) updateTotals(opt);
+    renderAutoInfo(opt, { nuitVeille, nuitSoir, rawNuitVeille, rawNuitSoir, nuitSoirLate, nuitSoirLong,
+                          dejeuner, diner, souper, totalRoadWork, animMins,
+                          depart, retour, qLieu, retourMins, montageAvant7h, rawNuitInter, nuitInter, prevEvening, restInfo });
+
+    // La nuité du soir de cette date peut changer ce que paye la date suivante
+    const nxt = nextMember(opt);
+    if (nxt && nxt.times) updateAutoItems(nxt);
+}
+
+// ── Timeline insert / remove ───────────────────────────────────────────────────
+function insertTlItem(opt, regionKey, afterIdx, kind) {
+    const region = opt.regions[regionKey];
+    const id   = ++tlItemIdCounter;
+    const item = { kind, id, checkin: '', checkout: '', dur: '', _el: null, priceRow: null };
+    region.splice(afterIdx + 1, 0, item);
+
+    if (kind === 'nuit') {
+        item.priceRow = addLine(opt, "Frais d'hébergement (1 nuit)", ITEM_PRICES["Frais d'hébergement (1 nuit)"] || 230, 1, 0, null);
+        calcOpt(opt);
+    }
+    renderTimeline(opt);
+}
+
+function removeTlItem(opt, regionKey, itemId) {
+    const region = opt.regions[regionKey];
+    const idx = region.findIndex(i => i.id === itemId);
+    if (idx === -1) return;
+    const item = region[idx];
+    if (item.priceRow && item.priceRow.parentNode) {
+        item.priceRow.remove();
+        calcOpt(opt);
+    }
+    region.splice(idx, 1);
+    renderTimeline(opt);
+}
+
+// ── Timeline renderer ──────────────────────────────────────────────────────────
+function renderTimeline(opt) {
+    const wrap = opt.el.querySelector('.timeline-wrap');
+    wrap.innerHTML = '';
+    const R = opt.regions;
+
+    function makePoint(label, cls, tcClass) {
+        const d = document.createElement('div');
+        d.className = 'tl-row' + (cls ? ' ' + cls : '');
+        d.innerHTML = `<span class="tl-t ${tcClass}">—</span><span class="tl-lbl">${label}</span>`;
+        return d;
+    }
+    function makeSeg(label, tcClass) {
+        const d = document.createElement('div');
+        d.className = 'tl-row tl-seg';
+        d.innerHTML = `<span class="tl-segdur ${tcClass}">—</span><span class="tl-seglbl">↓ ${label}</span>`;
+        return d;
+    }
+
+    function makeInsertWrap(regionKey, afterIdx) {
+        const wrap = document.createElement('div');
+        wrap.className = 'tl-insert-wrap';
+        const btn = document.createElement('button');
+        btn.className = 'tl-insert-btn';
+        btn.textContent = '+ insérer';
+        btn.addEventListener('click', () => {
+            const menu = document.createElement('div');
+            menu.className = 'tl-insert-menu';
+            menu.innerHTML = `<button data-k="nuit">+ Nuité</button><button data-k="pause">+ Pause</button><button class="tl-insert-cancel">×</button>`;
+            menu.querySelector('[data-k="nuit"]').addEventListener('click', () => insertTlItem(opt, regionKey, afterIdx, 'nuit'));
+            menu.querySelector('[data-k="pause"]').addEventListener('click', () => insertTlItem(opt, regionKey, afterIdx, 'pause'));
+            menu.querySelector('.tl-insert-cancel').addEventListener('click', () => renderTimeline(opt));
+            wrap.replaceWith(menu);
+        });
+        wrap.appendChild(btn);
+        return wrap;
+    }
+
+    function makeNuitBlock(item, regionKey) {
+        const d = document.createElement('div');
+        d.className = 'tl-nuit-block';
+        d.innerHTML = `
+            <div class="tl-row">
+                <div class="tl-nuit-inp">
+                    <input type="time" class="tc-nuit-checkin" step="900">
+                    <button class="tl-rm-item">✕</button>
+                </div>
+                <span class="tl-lbl">Check-in nuité</span>
+            </div>
+            <div class="tl-row tl-seg">
+                <span class="tl-segdur tc-nuit-dur">—</span>
+                <span class="tl-seglbl">↓ Nuité</span>
+            </div>
+            <div class="tl-row">
+                <div class="tl-nuit-inp">
+                    <input type="time" class="tc-nuit-checkout" step="900">
+                </div>
+                <span class="tl-lbl">Check-out nuité</span>
+            </div>
+        `;
+        const cinInp  = d.querySelector('.tc-nuit-checkin');
+        const coutInp = d.querySelector('.tc-nuit-checkout');
+        if (item.checkin)  cinInp.value  = item.checkin;
+        if (item.checkout) coutInp.value = item.checkout;
+        cinInp.addEventListener('input',  e => { item.checkin  = e.target.value; calcTimes(opt); });
+        coutInp.addEventListener('input', e => { item.checkout = e.target.value; calcTimes(opt); });
+        d.querySelector('.tl-rm-item').addEventListener('click', () => removeTlItem(opt, regionKey, item.id));
+        item._el = d;
+        return d;
+    }
+
+    function makePauseBlock(item, regionKey) {
+        const d = document.createElement('div');
+        d.className = 'tl-pause-block';
+        d.innerHTML = `
+            <div class="tl-row tl-seg">
+                <div class="tl-pause-inp">
+                    <input type="text" class="tc-pause-dur dur-input" placeholder="2h">
+                    <button class="tl-rm-item">✕</button>
+                </div>
+                <span class="tl-seglbl">↓ Pause</span>
+            </div>
+        `;
+        const inp = d.querySelector('.tc-pause-dur');
+        if (item.dur) inp.value = item.dur;
+        inp.addEventListener('input', e => { item.dur = e.target.value; calcTimes(opt); });
+        inp.addEventListener('blur', e => {
+            const mins = parseDur(e.target.value);
+            e.target.value = mins > 0 ? minsToDur(mins) : '';
+            item.dur = e.target.value;
+            calcTimes(opt);
+        });
+        d.querySelector('.tl-rm-item').addEventListener('click', () => removeTlItem(opt, regionKey, item.id));
+        return d;
+    }
+
+    function appendRegion(regionKey) {
+        const items = R[regionKey];
+        // Insert button before first item
+        wrap.appendChild(makeInsertWrap(regionKey, -1));
+        items.forEach((item, idx) => {
+            if (item.kind === 'nuit')  wrap.appendChild(makeNuitBlock(item, regionKey));
+            else                       wrap.appendChild(makePauseBlock(item, regionKey));
+            wrap.appendChild(makeInsertWrap(regionKey, idx));
+        });
+    }
+
+    wrap.appendChild(makePoint('Départ maison',     'tl-hi',    'tc-depart-maison'));
+    wrap.appendChild(makeSeg('Déplacement aller',               'tc-seg-aller'));
+    appendRegion('aller');
+    wrap.appendChild(makePoint('Arrivée au lieu',   '',         'tc-arrivee'));
+    wrap.appendChild(makeSeg('Montage',                         'tc-seg-montage'));
+    appendRegion('preAnim');
+    wrap.appendChild(makePoint('Début animation',   'tl-event', 'tc-debut-anim'));
+    wrap.appendChild(makeSeg('Animation',                       'tc-seg-anim'));
+    appendRegion('anim');
+    wrap.appendChild(makePoint('Fin animation',     'tl-event', 'tc-fin-anim'));
+    wrap.appendChild(makeSeg('Démontage',                       'tc-seg-demontage'));
+    appendRegion('postAnim');
+    wrap.appendChild(makePoint('Départ du lieu',    '',         'tc-depart-lieu'));
+    wrap.appendChild(makeSeg('Déplacement retour',              'tc-seg-retour'));
+    appendRegion('retour');
+    wrap.appendChild(makePoint('Retour maison',     'tl-hi',    'tc-retour-maison'));
+
+    calcTimes(opt);
+}
+
+// ── Add line ───────────────────────────────────────────────────────────────────
+function addLine(opt, item = '', price = '', qty = 1, disc = 0, fixedKey = null) {
+    const tbody   = opt.el.querySelector('.lines-table tbody');
+    const tr      = document.createElement('tr');
+    const isDeplAller  = fixedKey === 'depl-aller';
+    const isDeplRetour = fixedKey === 'depl-retour';
+    const isDepl  = isDeplAller || isDeplRetour;
+    const isFixed = !!fixedKey;
+
+    if (fixedKey) { tr.classList.add('fixed-row'); tr.dataset.fixed = fixedKey; }
+
+    const disTime   = isFixed       ? 'disabled' : '';
+    const disAller  = !isDeplAller  ? 'disabled' : '';
+    const disRetour = !isDeplRetour ? 'disabled' : '';
+
+    tr.innerHTML = `
+        <td><input type="number" class="c-qty"   value="${qty}"   min="0" step="1"></td>
+        <td><input type="text"   class="c-item"  value="${item}"  list="item-list" placeholder="Item..."></td>
+        <td><input type="number" class="c-price" value="${price}" min="0" step="0.01"></td>
+        <td><span class="c-sub">—</span></td>
+        <td>
+            <div class="disc-cell">
+                <select class="c-disc-type">
+                    <option value="%">%</option>
+                    <option value="$">$</option>
+                    <option value="q">Qté</option>
+                </select>
+                <input type="number" class="c-disc" value="${disc}" min="0" step="1">
+            </div>
+        </td>
+        <td><span class="c-total">—</span></td>
+        <td class="td-sep"><input type="text" class="c-aller  dur-input" ${disAller}  placeholder="—"></td>
+        <td><input type="time" class="c-mont"   step="900" ${disTime}></td>
+        <td><input type="time" class="c-debut"  step="3600" ${disTime}></td>
+        <td><input type="time" class="c-fin"    step="3600" ${disTime}></td>
+        <td><input type="time" class="c-demont" step="900" ${disTime}></td>
+        <td><input type="text" class="c-retour dur-input" ${disRetour} placeholder="—"></td>
+        <td><button class="btn-del-line" ${isFixed ? 'disabled' : ''}>×</button></td>
+    `;
+
+    tr.querySelector('.c-item').addEventListener('input', function () {
+        const val = this.value;
+        const knownPrice = ITEM_PRICES[val];
+        if (knownPrice !== undefined) {
+            tr.querySelector('.c-price').value = knownPrice;
+            calcRow(tr); calcOpt(opt);
+        }
+        const knownTimes = ITEM_TIMES[val];
+        if (knownTimes && !isFixed) {
+            const toHHMM = h => { const m = Math.round(h * 60); return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); };
+            tr.querySelector('.c-mont').value   = toHHMM(knownTimes.mont);
+            tr.querySelector('.c-demont').value = toHHMM(knownTimes.demont);
+        }
+        updateDeplRow(opt);
+    });
+
+    tr.querySelectorAll('.c-qty, .c-price').forEach(i => {
+        i.addEventListener('input', () => { calcRow(tr); calcOpt(opt); });
+    });
+    tr.querySelectorAll('.c-disc, .c-disc-type').forEach(i => {
+        i.addEventListener('input',  () => { calcRow(tr); calcOpt(opt); });
+        i.addEventListener('change', () => { calcRow(tr); calcOpt(opt); });
+    });
+
+    if (isDepl) {
+        tr.querySelector('.c-qty').addEventListener('input', () => updateDeplRow(opt));
+    }
+
+    if (!isFixed) {
+        tr.querySelectorAll('.c-debut, .c-fin, .c-mont, .c-demont').forEach(i => {
+            i.addEventListener('input',  () => calcTimes(opt));
+            i.addEventListener('change', () => calcTimes(opt));
+        });
+        tr.querySelector('.btn-del-line').addEventListener('click', () => {
+            tr.remove(); calcOpt(opt); updateDeplRow(opt); calcTimes(opt);
+        });
+    }
+    if (isDeplAller || isDeplRetour) {
+        const durInput = tr.querySelector(isDeplAller ? '.c-aller' : '.c-retour');
+        durInput.addEventListener('input', () => calcTimes(opt));
+        durInput.addEventListener('blur',  () => {
+            const mins = round15(parseDur(durInput.value));
+            durInput.value = mins > 0 ? minsToDur(mins) : '';
+            calcTimes(opt);
+        });
+    }
+
+    const firstAutoOrFixed = tbody.querySelector('.auto-row, .fixed-row');
+    if (!isFixed && firstAutoOrFixed) tbody.insertBefore(tr, firstAutoOrFixed);
+    else if (isFixed) tbody.appendChild(tr);
+    else tbody.appendChild(tr);
+
+    if (price) calcRow(tr);
+    if (!isFixed && !quickDry) tr.querySelector('.c-item').focus();
+
+    return tr;
+}
+
+// ── Create option ──────────────────────────────────────────────────────────────
+function createOpt(parent = null) {
+    const id  = ++optCount;
+    const opt = { id, el: null, regions: null, parent, km: { from: '', back: '', detour: '' }, gasMode: 'divise', gasActive: false };
+    if (parent) {
+        const last = Math.max(...groupMembers(parent).map(o => opts.indexOf(o)));
+        opts.splice(last + 1, 0, opt);   // la date suit son option dans le texte final
+    } else {
+        opts.push(opt);
+    }
+
+    const div = document.createElement('div');
+    div.className = 'opt-block' + (parent ? ' is-date' : '');
+    div.innerHTML = `
+        <div class="opt-head">
+            <span class="opt-num"></span>
+            <input type="text" class="opt-title-input" placeholder="${parent ? 'Titre / lieu de la date' : 'Titre (ex: Team Mario Bros)'}">
+            <input type="date" class="opt-date" title="Date de l'événement">
+            <button class="btn-add-date" title="Ajouter une autre date à cette option (le déplacement est partagé)">+ DATE</button>
+            <button class="btn-del-opt">✕</button>
+        </div>
+        <div class="gas-bar" style="display:none">
+            <div class="gas-row">
+                <span>🚗 Déplacement partagé · <b class="gas-n">1</b> dates</span>
+                <select class="gas-mode">
+                    <option value="divise">Divisé également</option>
+                    <option value="diff">1er client paye · les suivants paient la différence</option>
+                </select>
+            </div>
+            <div class="gas-row">
+                <span class="gas-l-from">Maison → ce lieu</span> <input type="number" class="gas-from" min="0" step="1"> km
+                <span>·</span>
+                <span>Ce lieu → maison</span> <input type="number" class="gas-back" min="0" step="1"> km
+                <span class="gas-detour-wrap">· <span>ou détour direct</span> <input type="number" class="gas-detour" min="0" step="1"> km</span>
+            </div>
+            <div class="gas-sum"></div>
+        </div>
+        <textarea class="opt-ctx" placeholder="Horaires / contexte"></textarea>
+
+        <div class="table-wrap">
+        <table class="lines-table">
+            <colgroup>
+                <col class="col-qty"><col class="col-item"><col class="col-price">
+                <col class="col-sub"><col class="col-disc"><col class="col-total">
+                <col class="col-aller"><col class="col-mont"><col class="col-debut">
+                <col class="col-fin"><col class="col-demont"><col class="col-retour">
+                <col class="col-del">
+            </colgroup>
+            <thead><tr>
+                <th>Qté</th>
+                <th class="th-item">Item</th>
+                <th>Prix/u</th>
+                <th>S-total</th>
+                <th style="text-align:left">Rabais</th>
+                <th>Total</th>
+                <th class="th-sep th-time">Aller</th>
+                <th class="th-time">Mont(h)</th>
+                <th class="th-time">Début</th>
+                <th class="th-time">Fin</th>
+                <th class="th-time">Démont(h)</th>
+                <th class="th-time">Retour</th>
+                <th></th>
+            </tr></thead>
+            <tbody></tbody>
+        </table>
+        </div>
+
+        <button class="btn-add-line">+ Ajouter une ligne</button>
+
+        <div class="timeline-wrap"></div>
+
+        <div class="auto-info"><span class="auto-empty">Remplir les temps de déplacement et d'animation pour le calcul auto</span></div>
+
+        <div class="opt-footer">
+            <label class="meals-wrap" title="Les repas nécessaires restent affichés mais ne sont pas facturés"><input type="checkbox" class="opt-meals"> Repas fournis (non facturés)</label>
+            <div class="disc-wrap">
+                Rabais global :
+                <input type="number" class="opt-disc" value="0" min="0" max="100" step="1"> %
+                <span class="opt-disc-line" style="color:var(--red)"></span>
+            </div>
+            <div class="opt-total-wrap">
+                Sous-total : <span class="opt-sub-val">0$</span>
+                &nbsp;|&nbsp; TOTAL : <span class="opt-total-val">0$</span>
+            </div>
+        </div>
+    `;
+
+    div.querySelector('.opt-title-input').addEventListener('input', () => { regenerate(); renderOptTabs(); });
+    div.querySelector('.opt-ctx').addEventListener('input', regenerate);
+    div.querySelector('.opt-disc').addEventListener('input', () => calcOpt(opt));
+    div.querySelector('.btn-add-line').addEventListener('click', () => addLine(opt));
+    div.querySelector('.btn-del-opt').addEventListener('click', () => deleteOpt(id));
+    div.querySelector('.btn-add-date').addEventListener('click', () => addDate(opt));
+    div.querySelector('.opt-date').addEventListener('input', regenerate);
+    div.querySelector('.opt-meals').addEventListener('change', e => { opt.mealsProvided = e.target.checked; calcTimes(opt); });
+    [['.gas-from', 'from'], ['.gas-back', 'back'], ['.gas-detour', 'detour']].forEach(([cls, field]) => {
+        div.querySelector(cls).addEventListener('input', e => { opt.km[field] = e.target.value; updateDeplRow(opt); });
+    });
+    div.querySelector('.gas-mode').addEventListener('change', e => { rootOf(opt).gasMode = e.target.value; updateDeplRow(opt); });
+
+    opt.el = div;
+    opt.regions = { aller: [], preAnim: [], anim: [], postAnim: [], retour: [] };
+    opt.times = null;
+    opt.nuitDisabled = { veille: false, soir: false, inter: false };
+    opt.mealsProvided = false;
+
+    $('opts').appendChild(div);
+
+    addLine(opt, 'Frais de déplacement (aller)',  1.00, 0, 0, 'depl-aller');
+    addLine(opt, 'Frais de déplacement (retour)', 1.00, 0, 0, 'depl-retour');
+
+    renderTimeline(opt);
+    renumberOpts();
+    setActiveOpt(opt.id);
+    renderOptTabs();
+    if (parent) updateDeplRow(opt);
+    regenerate();
+    return opt;
+}
+
+// ── Text output ────────────────────────────────────────────────────────────────
+let currentTab = 'detail';
+function regenerate() {
+    if (quickDry) return;
+    if (currentTab === 'rapide') return;   // l'onglet RAPIDE affiche son propre aperçu
+    $('output').value = buildText(opts);
+    $('out-title').textContent = 'TEXTE SOUMISSION';
+}
+
+function buildText(optList) {
+    const sections = [];
+    optList.forEach(opt => {
+        const title = opt.el.querySelector('.opt-title-input').value.trim();
+        const ctx   = opt.el.querySelector('.opt-ctx').value.trim();
+        const members = groupMembers(opt);
+        const N = members.length;
+        const dateVal = opt.el.querySelector('.opt-date').value;
+        const dateStr = dateVal ? new Date(dateVal + 'T12:00').toLocaleDateString('fr-CA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+        let heading = N > 1 ? `Date ${members.indexOf(opt) + 1}` + (title ? ' — ' + title : '') : title;
+        if (dateStr) heading += (heading ? ' · ' : '') + dateStr;
+        let block = '';
+        if (heading) block += heading + '\n';
+        if (ctx)     block += ctx + '\n';
+        if (heading || ctx) block += '\n';
+
+        const cats = { activite: [], supp: [], depl: [], heberg: [], repas: [] };
+        const merged = { depl: [], heberg: [] };   // fusionnés en une seule ligne chacun
+        let sub = 0;
+
+        opt.el.querySelectorAll('tbody tr').forEach(tr => {
+            const qty      = parseFloat(tr.querySelector('.c-qty').value)   || 0;
+            const item     = tr.querySelector('.c-item').value.trim();
+            const price    = parseFloat(tr.querySelector('.c-price').value) || 0;
+            const discType = tr.querySelector('.c-disc-type').value;
+            const discVal  = parseFloat(tr.querySelector('.c-disc').value)  || 0;
+            if (qty === 0) return;
+            const rowSub = qty * price;
+            let total;
+            if (discType === '%')      total = rowSub * (1 - discVal / 100);
+            else if (discType === '$') total = Math.max(0, rowSub - discVal);
+            else                       total = Math.max(0, qty - discVal) * price;
+            sub += total;
+            if (!item) return;
+            if (tr.dataset.fournis === '1') { cats.repas.push(`${item} = fourni`); return; }
+            const ilow0 = item.toLowerCase();
+            const isDepl = ilow0.includes('déplacement') || ilow0.includes('deplacement');
+            const isHeberg = ilow0.includes('hébergement') || ilow0.includes('hebergement');
+            if (isDepl || isHeberg) {
+                (isDepl ? merged.depl : merged.heberg).push({ qty, price, total, shared: tr.dataset.autoKey === 'nuitsPart' });
+                return;
+            }
+            let line = `${item} = ${qty} x ${price}$`;
+            if (discVal > 0) {
+                if (discType === '%')      line += ` - ${discVal}%`;
+                else if (discType === '$') line += ` - ${discVal}$`;
+                else                       line += ` - ${discVal} qté`;
+            }
+            line += ` = ${fmt(total)}`;
+            const ilow = item.toLowerCase();
+            let catKey;
+            if      (ilow.includes('déplacement') || ilow.includes('deplacement'))                                        catKey = 'depl';
+            else if (ilow.includes('hébergement')  || ilow.includes('hebergement'))                                       catKey = 'heberg';
+            else if (ilow.includes('repas'))                                                                               catKey = 'repas';
+            else if (ilow.includes('supplémentaire') || ilow.includes('supplementaire') || ilow.includes('prolongation')) catKey = 'supp';
+            else                                                                                                           catKey = 'activite';
+            cats[catKey].push(line);
+        });
+
+        // Une seule ligne pour le déplacement et une pour l'hébergement : quantités totales
+        const r2 = n => Math.round(n * 100) / 100;
+        const mergeLine = (label, recs) => {
+            if (!recs.length) return null;
+            const byPrice = new Map();
+            recs.forEach(r => byPrice.set(r.price, (byPrice.get(r.price) || 0) + r.qty));
+            const terms = [...byPrice].map(([p, q]) => `${r2(q)} x ${p}$`);
+            const total = recs.reduce((x, r) => x + r.total, 0);
+            const gross = recs.reduce((x, r) => x + r.qty * r.price, 0);
+            let line = `${label} = ${terms.join(' + ')}`;
+            if (gross - total > 0.005) line += ` - rabais ${fmt(gross - total)}`;
+            return `${line} = ${fmt(total)}`;
+        };
+        const shareNote = N > 1 && rootOf(opt).gasMode === 'divise';
+        const deplLine = mergeLine('Frais de déplacement' + (shareNote ? ` (partagé entre ${N} dates)` : ''), merged.depl);
+        const hebLine  = mergeLine(merged.heberg.some(r => r.shared) ? `Hébergement (nuités partagées entre ${N} dates)` : 'Hébergement (nuités)', merged.heberg);
+        if (deplLine) cats.depl.push(deplLine);
+        if (hebLine)  cats.heberg.push(hebLine);
+
+        ['activite', 'supp', 'depl', 'heberg', 'repas'].forEach(catKey => {
+            cats[catKey].forEach(line => { block += line + '\n'; });
+        });
+
+        const discPct = parseFloat(opt.el.querySelector('.opt-disc').value) || 0;
+        if (discPct > 0) {
+            const discAmt = sub * discPct / 100;
+            block += `Rabais (${discPct}%) : −${fmt(discAmt)}\n`;
+            sub -= discAmt;
+        }
+        block += `Total : ${fmt(sub)}`;
+
+        // Schedule
+        const T = opt.times;
+        if (T) {
+            const fmtH = m => {
+                const mm = ((m % 1440) + 1440) % 1440;
+                const h = Math.floor(mm / 60), mn = mm % 60;
+                const sfx = m < 0 ? ' (veille)' : m >= 1440 ? ' (lendemain)' : '';
+                return `${h}h${String(mn).padStart(2, '0')}${sfx}`;
+            };
+            const fmtDur = mins => {
+                if (!mins || mins <= 0) return '';
+                const h = Math.floor(mins / 60), m = mins % 60;
+                return ` (${h}h${m ? String(m).padStart(2, '0') : ''})`;
+            };
+            const sched = [];
+            const auto = opt.autoState || {};
+            const departLbl = opt.parent ? 'Départ du lieu précédent' : 'Départ maison';
+            const retourLbl = members.indexOf(opt) < N - 1 ? 'Arrivée au lieu suivant' : 'Retour maison';
+            if (auto.nuitInter) sched.push('Nuité sur place la veille (entre les dates)');
+
+            // ── Nuité veille ──
+            if (auto.nuitVeille && T.arrivee !== null && T.allerMins > 0) {
+                const arriveeVeille = T.arrivee - SETTINGS.nuitDuree * 60;
+                const departVeille  = arriveeVeille - T.allerMins;
+                sched.push(`${fmtH(departVeille)} - ${departLbl}`);
+                sched.push(`${fmtH(arriveeVeille)} - Arrivée au lieu`);
+                sched.push(`${fmtH(arriveeVeille)} → ${fmtH(T.arrivee)} — Nuité (${SETTINGS.nuitDuree}h)`);
+            } else if (T.depart !== null) {
+                sched.push(`${fmtH(T.depart)} - ${departLbl}`);
+            }
+
+            // ── Jour de l'événement ──
+            if (T.arrivee !== null) {
+                if (!auto.nuitVeille) sched.push(`${fmtH(T.arrivee)} - Arrivée au lieu`);
+                if (T.montMins > 0) sched.push(`${fmtH(T.arrivee)} - Montage${fmtDur(T.montMins)}`);
+                let cur = T.arrivee + T.montMins;
+                opt.regions.preAnim.forEach(item => {
+                    if (item.kind === 'pause') {
+                        const d = parseDur(item.dur) || 0;
+                        if (d > 0) { sched.push(`${fmtH(cur)} - PAUSE${fmtDur(d)}`); cur += d; }
+                    }
+                });
+            }
+            if (T.debutAnim !== null) sched.push(`${fmtH(T.debutAnim)} - Début activité`);
+            if (T.finAnim   !== null) sched.push(`${fmtH(T.finAnim)} - Fin de l'activité`);
+            if (T.finAnim !== null && T.demontMins > 0) sched.push(`${fmtH(T.finAnim)} - Démontage${fmtDur(T.demontMins)}`);
+            if (T.qLieu !== null) sched.push(`${fmtH(T.qLieu)} - Quitter le lieu`);
+
+            // ── Nuité soir ──
+            if (auto.nuitSoir && T.qLieu !== null) {
+                const checkout = T.qLieu + SETTINGS.nuitDuree * 60;
+                sched.push(`${fmtH(T.qLieu)} → ${fmtH(checkout)} — Nuité (${SETTINGS.nuitDuree}h)`);
+                if (T.retourMins > 0) sched.push(`${fmtH(checkout + T.retourMins)} - ${retourLbl}`);
+            } else if (T.retour !== null) {
+                sched.push(`${fmtH(T.retour)} - ${retourLbl}`);
+            }
+
+            if (sched.length > 0) block += '\n\n' + sched.join('\n');
+        }
+
+        sections.push(block);
+    });
+    return sections.join('\n \n');
+}
+
+// ── Copy ───────────────────────────────────────────────────────────────────────
+$('btn-copy').addEventListener('click', function () {
+    const text = $('output').value;
+    if (!text.trim()) return;
+    navigator.clipboard.writeText(text).then(() => {
+        this.textContent = 'COPIÉ ✓'; this.classList.add('ok');
+        setTimeout(() => { this.textContent = 'COPIER'; this.classList.remove('ok'); }, 2000);
+    }).catch(() => { $('output').select(); document.execCommand('copy'); });
+});
+
+$('btn-new').addEventListener('click', createOpt);
+createOpt();
+
+// ── Tab switching ───────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+        btn.classList.add('active');
+        $('tab-' + btn.dataset.tab).style.display = '';
+        currentTab = btn.dataset.tab;
+        if (currentTab !== 'rapide') regenerate();
+        if (btn.dataset.tab === 'rapide') renderQuickPackagesNow();
+        if (btn.dataset.tab === 'reglages') renderSettings();
+    });
+});
+
+// ── Quick Soumission ────────────────────────────────────────────────────────────
+const QUICK_PACKAGES = [
+    { id: 'mario', name: 'Team Mario Bros', items: [
+        { name: "Team Mario Bros (3h inclus)", qty: 1 }
+    ], marioBase: 180, hasArcade: false },
+
+    { id: 'arcade', name: 'Arcade Géante', items: [
+        { name: "Arcade Géante (journée)", qty: 1 }
+    ], marioBase: 180, hasArcade: true },
+
+    { id: 'arcade-mini', name: 'Arcade Géante + Mini-Arcade', items: [
+        { name: "Arcade Géante (journée)", qty: 1 },
+        { name: "Ajout de Mini-Arcade",   qty: 1 }
+    ], marioBase: 180, hasArcade: true },
+
+    { id: 'mario-mini', name: 'Team Mario + Mini-Arcade', items: [
+        { name: "Team Mario Bros (3h inclus)", qty: 1 },
+        { name: "Ajout de Mini-Arcade",        qty: 1 }
+    ], marioBase: 180, hasArcade: false },
+
+    { id: 'mario-arcade', name: 'Team Mario + Arcade Géante', items: [
+        { name: "Team Mario Bros (3h inclus)", qty: 1 },
+        { name: "Arcade Géante (journée)",     qty: 1 }
+    ], marioBase: 180, hasArcade: true },
+
+    { id: 'mario-arcade-mini', name: 'Team Mario + Arcade Géante + Mini-Arcade', items: [
+        { name: "Team Mario Bros (3h inclus)", qty: 1 },
+        { name: "Arcade Géante (journée)",     qty: 1 },
+        { name: "Ajout de Mini-Arcade",        qty: 1 }
+    ], marioBase: 180, hasArcade: true },
+];
+
+let quickSelectedPkgs    = new Set();
+let quickHistory         = [];
+let quickHistoryEditingId = null;
+let quickDates = [];       // dates additionnelles (date 2, 3…)
+let quickMode  = 'divise';
+
+function renderQuickDates() {
+    const box = $('q-dates');
+    box.innerHTML = '';
+    $('q-mode-wrap').style.display = quickDates.length ? '' : 'none';
+    $('q-invert').style.display    = quickDates.length ? '' : 'none';
+    $('q-d1-head').style.display   = quickDates.length ? '' : 'none';
+    $('q-mode').value = quickMode;
+    quickDates.forEach((d, i) => {
+        const card = document.createElement('div');
+        card.className = 'quick-form q-date-card';
+        card.style.marginTop = '8px';
+        card.innerHTML = `
+            <div class="q-row"><span class="q-lbl" style="color:var(--green)">DATE ${i + 2}</span>
+                <span style="margin-left:auto;display:flex;gap:4px;align-items:center">
+                    <button class="btn-mv" data-act="up" title="Monter cette date">↑</button>
+                    <button class="btn-mv" data-act="down" title="Descendre cette date" ${i === quickDates.length - 1 ? 'disabled' : ''}>↓</button>
+                    <button class="q-hist-rm" data-act="rm" style="position:static">×</button></span></div>
+            <div class="q-row"><span class="q-lbl">Date</span><input type="date" class="q-inp" data-f="date">
+                <span class="q-lbl" style="min-width:40px">Ville</span><input type="text" class="q-inp q-text" data-f="lieu" placeholder="ex: Lévis"></div>
+            <div class="q-row"><span class="q-lbl">Adresse</span><input type="text" class="q-inp q-text" data-f="addr" style="flex:1;width:auto" placeholder="adresse complète du lieu"></div>
+            <div class="q-row"><span class="q-lbl">Depuis date préc.</span><input type="number" class="q-inp" data-f="kmFrom" min="0" placeholder="0"><span class="q-unit">km</span>
+                <span class="q-sep">·</span><span class="q-lbl" style="min-width:50px">Retour</span><input type="number" class="q-inp" data-f="kmBack" min="0" placeholder="auto"><span class="q-unit">km (→ maison)</span></div>
+            <div class="q-row"><span class="q-lbl">Ou détour direct</span><input type="number" class="q-inp" data-f="detour" min="0" placeholder="auto"><span class="q-unit">km (vide = calculé avec les tronçons)</span></div>
+            <div class="q-row"><span class="q-lbl">Animation</span>
+                <input type="time" class="q-inp" data-f="debut" step="900"><span class="q-unit">→</span><input type="time" class="q-inp" data-f="fin" step="900"></div>
+            <div class="q-row"><span class="q-lbl">Lieu</span>
+                <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:18px"><input type="checkbox" data-f="interieur" style="width:15px;height:15px;accent-color:var(--red)"> Intérieur</label>
+                <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:18px;margin-left:14px"><input type="checkbox" data-f="repas" style="width:15px;height:15px;accent-color:var(--green)"> Repas fournis</label></div>
+            <div class="q-pkgs-label">PACKAGES · DATE ${i + 2}</div>
+            <div class="q-pkgbox" data-k="${i + 1}"></div>`;
+        card.querySelectorAll('[data-f]').forEach(inp => {
+            const f = inp.dataset.f;
+            if (inp.type === 'checkbox') inp.checked = !!d[f]; else inp.value = d[f] ?? '';
+            const upd = () => { d[f] = inp.type === 'checkbox' ? inp.checked : inp.value; renderQuickPackages(); };
+            inp.addEventListener('input', upd); inp.addEventListener('change', upd);
+        });
+        card.querySelector('[data-act="up"]').addEventListener('click',   () => moveQuickDate(i + 1, -1));
+        card.querySelector('[data-act="down"]').addEventListener('click', () => moveQuickDate(i + 1, +1));
+        card.querySelector('[data-act="rm"]').addEventListener('click', () => {
+            quickDates.splice(i, 1); renderQuickDates(); renderQuickPackagesNow();
+        });
+        box.appendChild(card);
+    });
+}
+
+// ── Ordre des dates ────────────────────────────────────────────────────────────
+function getDate1Obj() {
+    return { date: $('q-date').value, lieu: $('q-lieu').value, addr: $('q-addr').value, debut: $('q-debut').value, fin: $('q-fin').value,
+             interieur: $('q-int').checked, repas: $('q-repas').checked, pkgIds: [...quickSelectedPkgs],
+             kmFrom: $('q-km-aller').value, kmBack: $('q-km-retour').value, detour: '' };
+}
+function setDate1Obj(o) {
+    $('q-date').value = o.date || ''; $('q-lieu').value = o.lieu || ''; $('q-addr').value = o.addr || ''; $('q-debut').value = o.debut || ''; $('q-fin').value = o.fin || '';
+    $('q-int').checked = !!o.interieur; $('q-repas').checked = !!o.repas; quickSelectedPkgs = new Set(o.pkgIds || []);
+    $('q-km-aller').value = o.kmFrom || ''; $('q-km-retour').value = o.kmBack || '';
+    $('q-gen').disabled = quickSelectedPkgs.size === 0;
+}
+// order = anciens indices dans leur nouvel ordre (0 = date 1). Les infos de chaque date (date, ville, heures, packages…) suivent la date.
+// Deux dates inversées : les km sont recalculés pour le trajet inverse. Sinon les km restent à leur position (à vérifier).
+function reorderQuickDates(order) {
+    const all = [getDate1Obj(), ...quickDates.map(d => ({ ...d, pkgIds: [...(d.pkgIds || [])] }))];
+    let moved = order.map(i => all[i]);
+    let msg;
+    if (all.length === 2 && order[0] === 1) {
+        const A = all[0], B = all[1];
+        const hB = B.kmBack !== '' ? B.kmBack : A.kmFrom;                 // maison ↔ lieu B
+        const backA = A.kmBack !== '' ? A.kmBack : A.kmFrom;              // lieu A → maison
+        moved = [{ ...B, kmFrom: hB, kmBack: hB, detour: '' }, { ...A, kmFrom: B.kmFrom, kmBack: backA, detour: B.detour }];
+        msg = 'trajet inversé : km recalculés (maison ↔ lieu supposés symétriques)';
+    } else {
+        moved = moved.map((o, p) => ({ ...o, kmFrom: all[p].kmFrom, kmBack: all[p].kmBack, detour: all[p].detour }));
+        msg = 'ordre changé : les km restent à leur position, vérifie les tronçons';
+    }
+    const remap = {};
+    Object.entries(quickNuitOverride).forEach(([key, flags]) => {
+        const [k, id] = key.split('|');
+        const nk = order.indexOf(parseInt(k));
+        if (nk >= 0) remap[nk + '|' + id] = flags;
+    });
+    quickNuitOverride = remap;
+    setDate1Obj(moved[0]);
+    quickDates = moved.slice(1);
+    renderQuickDates();
+    renderQuickPackagesNow();
+    $('q-move-status').textContent = msg;
+}
+function moveQuickDate(k, dir) {
+    const n = 1 + quickDates.length, j = k + dir;
+    if (j < 0 || j >= n) return;
+    const order = [...Array(n).keys()];
+    [order[k], order[j]] = [order[j], order[k]];
+    reorderQuickDates(order);
+}
+
+// Crée une date additionnelle (date 2, 3…) sous l'option principale
+function addQuickDate(root, d, pkg, ov) {
+    const toHHMM = h => { const m = Math.round(h * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+    const opt = createOpt(root);
+    opt.nuitDisabled = { veille: false, soir: !!ov.soir, inter: !!ov.inter };
+    opt.mealsProvided = !!d.repas;
+    opt.el.querySelector('.opt-meals').checked = opt.mealsProvided;
+    opt.el.querySelector('.opt-title-input').value = pkg.name + (d.interieur && pkg.hasArcade ? ' — intérieur' : '');
+    opt.el.querySelector('.opt-title-input').dispatchEvent(new Event('input'));
+    opt.el.querySelector('.opt-date').value = d.date || '';
+    opt.el.querySelector('.opt-ctx').value  = d.lieu || '';
+    opt.km = { from: d.kmFrom || '', back: d.kmBack || '', detour: d.detour || '' };
+    let first = true;
+    pkg.items.forEach(it => {
+        const tr = addLine(opt, it.name, ITEM_PRICES[it.name] || 0, it.qty || 1, 0, null);
+        const t = ITEM_TIMES[it.name];
+        if (t) { tr.querySelector('.c-mont').value = toHHMM(t.mont); tr.querySelector('.c-demont').value = toHHMM(t.demont); }
+        if (first) {
+            if (d.debut) tr.querySelector('.c-debut').value = d.debut;
+            if (d.fin)   tr.querySelector('.c-fin').value   = d.fin;
+            first = false;
+        }
+    });
+    if (d.interieur && pkg.hasArcade) {
+        const iname = "Extra pour rentrer Arcade Géante à l'intérieur";
+        addLine(opt, iname, ITEM_PRICES[iname] || 200, 1, 0, null);
+    }
+    return opt;
+}
+
+// pkgs[0] = package de la date 1 ; pkgs[i+1] = package de dates[i]
+function buildQuickGroup(form, pkgs, dates, mode, ovs) {
+    createOptFromQuick(form, pkgs[0], ovs[0]);
+    const root = opts[opts.length - 1];
+    root.gasMode = mode;
+    dates.forEach((d, i) => addQuickDate(root, d, pkgs[i + 1], ovs[i + 1]));
+    if (dates.length) updateDeplRow(root);
+    return root;
+}
+
+function getQuickForm() {
+    const kmAller   = parseFloat($('q-km-aller').value)  || 0;
+    const kmRetour  = parseFloat($('q-km-retour').value) || kmAller;
+    const debutStr  = $('q-debut').value;
+    const finStr    = $('q-fin').value;
+    const interieur = $('q-int').checked;
+    return { kmAller, kmRetour, debutStr, finStr, interieur, repas: $('q-repas').checked, dateStr: $('q-date').value, lieu: $('q-lieu').value.trim() };
+}
+
+let quickNuitOverride = {};
+function getPkgOverride(k, id) {
+    const key = k + '|' + id;
+    if (!quickNuitOverride[key]) quickNuitOverride[key] = { veille: false, soir: false, inter: false };
+    return quickNuitOverride[key];
+}
+
+// Les dates : k = 0 pour la date 1 (formulaire du haut), k >= 1 pour quickDates[k-1]
+function selIds(k) { return k === 0 ? [...quickSelectedPkgs] : quickDates[k - 1].pkgIds; }
+function firstPick(k) { const ids = selIds(k); return QUICK_PACKAGES.find(p => ids.includes(p.id)) || null; }
+
+// Simulation : construit vraiment le groupe de dates avec le moteur de DÉTAILLÉ, lit les totaux, puis le supprime.
+function dryRun(form, pkgs, dates, ovs, wantText) {
+    quickDry = true;
+    const savedActive = activeOptId;
+    let info = [];
+    try {
+        const root = buildQuickGroup(form, pkgs, dates, quickMode, ovs);
+        const members = groupMembers(root);
+        info = members.map(m => ({
+            total: parseFloat(m.el.querySelector('.opt-total-val').textContent) || 0,
+            raw: m.autoRaw || {}, st: m.autoState || {}
+        }));
+        if (wantText) info.text = buildText(members);
+        members.forEach(o => { o.el.remove(); opts.splice(opts.indexOf(o), 1); });
+        renumberOpts();
+    } finally { quickDry = false; }
+    activeOptId = savedActive;
+    opts.forEach(o => { o.el.style.display = o.id === activeOptId ? '' : 'none'; });
+    return info;
+}
+
+let _qrTimer = null;
+function renderQuickPackages() { clearTimeout(_qrTimer); _qrTimer = setTimeout(renderQuickPackagesNow, 80); }
+
+function renderQuickPackagesNow() {
+    clearTimeout(_qrTimer);
+    if (!$('q-packages')) return;
+    const form = getQuickForm();
+    const D = 1 + quickDates.length;
+    const dateObjs = [null, ...quickDates];
+
+    // matrix[k][pkgId] = résultat de la date k si on y choisit ce package (les autres dates : leur 1er choix)
+    const matrix = [];
+    for (let k = 0; k < D; k++) {
+        matrix[k] = {};
+        QUICK_PACKAGES.forEach(p => {
+            const pkgs = [], dts = [], ovs = [];
+            let idx = -1;
+            for (let j = 0; j < D; j++) {
+                const pk = j === k ? p : firstPick(j);
+                if (!pk) { if (j === 0) { idx = -1; pkgs.length = 0; break; } continue; }
+                if (j === k) idx = pkgs.length;
+                pkgs.push(pk); if (j > 0) dts.push(dateObjs[j]);
+                ovs.push(getPkgOverride(j, pk.id));
+            }
+            matrix[k][p.id] = idx >= 0 ? dryRun(form, pkgs, dts, ovs)[idx] : null;
+        });
+    }
+    renderOptTabs();
+    regenerate();
+
+    // Texte de soumission en direct (une section par combinaison de packages cochés)
+    if (currentTab === 'rapide') {
+        let text = '';
+        if (quickSelectedPkgs.size) {
+            const dates = quickDates.filter(d => d.pkgIds && d.pkgIds.length);
+            const lists = [QUICK_PACKAGES.filter(p => quickSelectedPkgs.has(p.id)),
+                           ...dates.map(d => QUICK_PACKAGES.filter(p => d.pkgIds.includes(p.id)))];
+            let combos = [[]];
+            lists.forEach(lst => { combos = combos.flatMap(c => lst.map(p => [...c, p])); });
+            text = combos.map(combo => dryRun(form, combo, dates, combo.map((p, k) => getPkgOverride(k, p.id)), true).text).join('\n \n');
+        }
+        $('output').value = text;
+        $('out-title').textContent = 'TEXTE SOUMISSION · aperçu';
+    }
+
+    $('q-pkgs-label').textContent = D > 1 ? 'PACKAGES · DATE 1' : 'PACKAGES';
+    fillPkgBox($('q-packages'), 0, matrix[0]);
+    document.querySelectorAll('#q-dates .q-pkgbox').forEach(box => {
+        const k = parseInt(box.dataset.k);
+        fillPkgBox(box, k, matrix[k]);
+    });
+}
+
+function fillPkgBox(container, k, cells) {
+    container.innerHTML = '';
+    const sel = new Set(selIds(k));
+    QUICK_PACKAGES.forEach(pkg => {
+        const cell = cells[pkg.id];
+        const on = sel.has(pkg.id);
+        const row = document.createElement('div');
+        row.className = 'q-pkg' + (on ? ' selected' : '');
+        const tags = [];
+        if (cell) {
+            const ov = getPkgOverride(k, pkg.id);
+            const mk = (key, label, effective) => `<button type="button" class="q-tag q-tag-nuit${effective ? '' : ' off'}" data-k="${key}" title="Cliquer pour ${effective ? 'retirer' : 'réactiver'} cette nuité">${label}${effective ? '' : ' ✕'}</button>`;
+            if (k === 0 && cell.raw.rawNuitVeille) tags.push(mk('veille', 'Nuité veille', cell.st.nuitVeille));
+            if (cell.raw.rawNuitSoir)              tags.push(mk('soir', 'Nuité soir', cell.st.nuitSoir));
+            if (k > 0 && cell.raw.rawNuitInter && !cell.raw.prevEvening) tags.push(mk('inter', 'Nuité entre dates', cell.st.nuitInter));
+            if (k > 0 && cell.raw.restInfo) {
+                const m = cell.raw.restInfo.mins;
+                tags.push(`<span class="q-tag warn" title="Repos entre la date précédente et le départ vers cette date">⚠ ${m <= 0 ? 'horaires qui se chevauchent' : 'repos ' + minsToDur(m).replace(':', 'h')}</span>`);
+            }
+        }
+        row.innerHTML = `
+            <input type="checkbox" class="q-pkg-check" ${on ? 'checked' : ''}>
+            <span class="q-pkg-name">${pkg.name}</span>
+            <span class="q-pkg-tags">${tags.join('')}</span>
+            <span class="q-pkg-total">${cell ? fmt(cell.total) : '—'}</span>`;
+        row.addEventListener('click', e => {
+            if (e.target.type === 'checkbox' || e.target.closest('.q-tag-nuit')) return;
+            const cb = row.querySelector('.q-pkg-check');
+            cb.checked = !cb.checked;
+            togglePkg(k, pkg.id, cb.checked, row);
+        });
+        row.querySelector('.q-pkg-check').addEventListener('change', e => togglePkg(k, pkg.id, e.target.checked, row));
+        row.querySelectorAll('.q-tag-nuit').forEach(btn => {
+            btn.addEventListener('click', e => {
+                e.stopPropagation();
+                const ov = getPkgOverride(k, pkg.id);
+                ov[btn.dataset.k] = !ov[btn.dataset.k];
+                renderQuickPackagesNow();
+            });
+        });
+        container.appendChild(row);
+    });
+}
+
+function togglePkg(k, id, on, row) {
+    if (k === 0) { if (on) quickSelectedPkgs.add(id); else quickSelectedPkgs.delete(id); }
+    else {
+        const arr = quickDates[k - 1].pkgIds;
+        const i = arr.indexOf(id);
+        if (on && i < 0) arr.push(id); else if (!on && i >= 0) arr.splice(i, 1);
+    }
+    row.classList.toggle('selected', on);
+    $('q-gen').disabled = quickSelectedPkgs.size === 0;
+    renderQuickPackages();   // les prix des autres dates dépendent de ce choix
+}
+
+function createOptFromQuick(form, pkg, override = { veille: false, soir: false }) {
+    const { kmAller, kmRetour, debutStr, finStr, interieur } = form;
+    const label = pkg.name + (interieur && pkg.hasArcade ? ' — intérieur' : '');
+    const toHHMM = h => { const m = Math.round(h*60); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); };
+
+    createOpt();
+    const opt = opts[opts.length - 1];
+    opt.nuitDisabled = { veille: !!override.veille, soir: !!override.soir, inter: false };
+    opt.mealsProvided = !!form.repas;
+    opt.el.querySelector('.opt-meals').checked = opt.mealsProvided;
+
+    opt.el.querySelector('.opt-title-input').value = label;
+    opt.el.querySelector('.opt-title-input').dispatchEvent(new Event('input'));
+    if (form.dateStr) opt.el.querySelector('.opt-date').value = form.dateStr;
+    if (form.lieu)    opt.el.querySelector('.opt-ctx').value  = form.lieu;
+
+    let firstRow = true;
+    pkg.items.forEach(it => {
+        const price = ITEM_PRICES[it.name] || 0;
+        const tr = addLine(opt, it.name, price, it.qty || 1, 0, null);
+        const times = ITEM_TIMES[it.name];
+        if (times) {
+            tr.querySelector('.c-mont').value   = toHHMM(times.mont);
+            tr.querySelector('.c-demont').value = toHHMM(times.demont);
+        }
+        if (firstRow) {
+            if (debutStr) tr.querySelector('.c-debut').value = debutStr;
+            if (finStr)   tr.querySelector('.c-fin').value   = finStr;
+            firstRow = false;
+        }
+    });
+
+    if (interieur && pkg.hasArcade) {
+        const iname = "Extra pour rentrer Arcade Géante à l'intérieur";
+        addLine(opt, iname, ITEM_PRICES[iname] || 200, 1, 0, null);
+    }
+
+    const allerRow  = opt.el.querySelector('tr[data-fixed="depl-aller"]');
+    const retourRow = opt.el.querySelector('tr[data-fixed="depl-retour"]');
+    if (allerRow)  allerRow.querySelector('.c-qty').value  = kmAller  || 0;
+    if (retourRow) retourRow.querySelector('.c-qty').value = kmRetour || kmAller || 0;
+
+    updateDeplRow(opt);
+    calcTimes(opt);
+    calcOpt(opt);
+}
+
+function generateQuick() {
+    if (quickSelectedPkgs.size === 0) return;
+    const form  = getQuickForm();
+    const dates = quickDates.filter(d => d.pkgIds && d.pkgIds.length);
+    const lists = [QUICK_PACKAGES.filter(p => quickSelectedPkgs.has(p.id)),
+                   ...dates.map(d => QUICK_PACKAGES.filter(p => d.pkgIds.includes(p.id)))];
+    let combos = [[]];
+    lists.forEach(lst => { combos = combos.flatMap(c => lst.map(p => [...c, p])); });
+
+    let firstOptId = null;
+    combos.forEach(combo => {
+        const ovs = combo.map((p, k) => getPkgOverride(k, p.id));
+        const root = buildQuickGroup(form, combo, dates, quickMode, ovs);
+        if (firstOptId === null) firstOptId = root.id;
+    });
+    if (firstOptId !== null) setActiveOpt(firstOptId);
+    renderOptTabs();
+
+    // Switch to DÉTAILLÉ tab
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+    document.querySelector('.tab-btn[data-tab="detail"]').classList.add('active');
+    $('tab-detail').style.display = '';
+    $('tab-detail').scrollTop = 0;
+    currentTab = 'detail';
+    regenerate();
+
+    const entry = {
+        id: Date.now(),
+        form: { ...form },
+        pkgIds: [...quickSelectedPkgs],
+        dates: JSON.parse(JSON.stringify(quickDates)),
+        mode: quickMode,
+        nuitOverride: JSON.parse(JSON.stringify(quickNuitOverride)),
+        time: new Date().toLocaleTimeString('fr-CA', { hour: '2-digit', minute: '2-digit' })
+    };
+    quickHistory.unshift(entry);
+    renderQuickHistory();
+}
+
+function renderQuickHistory() {
+    const container = $('q-history');
+    if (!container) return;
+    container.innerHTML = '';
+    if (quickHistory.length === 0) return;
+
+    const lbl = document.createElement('div');
+    lbl.className = 'q-hist-label';
+    lbl.textContent = 'GÉNÉRÉES';
+    container.appendChild(lbl);
+
+    quickHistory.forEach(entry => {
+        const el = document.createElement('div');
+        el.className = 'q-hist-item' + (quickHistoryEditingId === entry.id ? ' editing' : '');
+        el.title = 'Double-clic pour recharger';
+
+        const names = entry.pkgIds
+            .map(id => QUICK_PACKAGES.find(p => p.id === id)?.name || id)
+            .join('\n');
+        const meta  = [
+            entry.form.kmAller  ? `${entry.form.kmAller}km` : null,
+            entry.form.debutStr && entry.form.finStr ? `${entry.form.debutStr}→${entry.form.finStr}` : null,
+            entry.time
+        ].filter(Boolean).join(' · ');
+
+        el.innerHTML = `
+            <button class="q-hist-rm">×</button>
+            <div class="q-hist-title">${names.replace(/\n/g, '<br>')}</div>
+            <div class="q-hist-meta">${meta}</div>
+        `;
+        el.addEventListener('dblclick', () => {
+            quickHistoryEditingId = entry.id;
+            $('q-km-aller').value  = entry.form.kmAller  || '';
+            $('q-km-retour').value = entry.form.kmRetour || '';
+            $('q-debut').value     = entry.form.debutStr || '';
+            $('q-fin').value       = entry.form.finStr   || '';
+            $('q-date').value      = entry.form.dateStr  || '';
+            $('q-lieu').value      = entry.form.lieu     || '';
+            quickDates = JSON.parse(JSON.stringify(entry.dates || [])); quickMode = entry.mode || 'divise';
+            renderQuickDates();
+            quickSelectedPkgs     = new Set(entry.pkgIds);
+            $('q-gen').disabled   = quickSelectedPkgs.size === 0;
+            quickNuitOverride = JSON.parse(JSON.stringify(entry.nuitOverride || {}));
+            renderQuickPackagesNow();
+            renderQuickHistory();
+        });
+        el.querySelector('.q-hist-rm').addEventListener('click', e => {
+            e.stopPropagation();
+            quickHistory = quickHistory.filter(h => h.id !== entry.id);
+            if (quickHistoryEditingId === entry.id) quickHistoryEditingId = null;
+            renderQuickHistory();
+        });
+        container.appendChild(el);
+    });
+}
+
+// Init quick tab
+(function initQuickTab() {
+    const allerInp  = $('q-km-aller');
+    const retourInp = $('q-km-retour');
+    let retourManual = false;
+
+    allerInp.addEventListener('input', () => {
+        if (!retourManual) retourInp.value = allerInp.value;
+        renderQuickPackages();
+    });
+    retourInp.addEventListener('input', () => {
+        retourManual = true;
+        renderQuickPackages();
+    });
+    $('q-debut').addEventListener('input',  renderQuickPackages);
+    $('q-fin').addEventListener('input',    renderQuickPackages);
+    $('q-int').addEventListener('change',   renderQuickPackages);
+    $('q-repas').addEventListener('change', renderQuickPackages);
+    $('q-date').addEventListener('input',   renderQuickPackages);
+    $('q-lieu').addEventListener('input',   renderQuickPackages);
+    $('q-gen').addEventListener('click',    generateQuick);
+    $('q-add-date').addEventListener('click', () => {
+        quickDates.push({ date: '', lieu: '', pkgIds: [], interieur: false, repas: false, addr: '', debut: '', fin: '', kmFrom: '', kmBack: '', detour: '' });
+        renderQuickDates(); renderQuickPackagesNow();
+    });
+    $('q-mode').addEventListener('change', e => { quickMode = e.target.value; renderQuickPackages(); });
+    renderQuickPackages();
+})();
+
+// ── Distances Google Maps (API Routes, sans traversiers) ───────────────────────
+async function routeKm(origin, destination) {
+    const r = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': MAPS.key,
+            'X-Goog-FieldMask': 'routes.distanceMeters,routes.legs.steps.navigationInstruction.instructions'
+        },
+        body: JSON.stringify({
+            origin: { address: origin }, destination: { address: destination },
+            travelMode: 'DRIVE', routingPreference: 'TRAFFIC_UNAWARE',
+            routeModifiers: { avoidFerries: true },
+            units: 'METRIC', languageCode: 'fr-CA', regionCode: 'CA'
+        })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+    const route = j.routes && j.routes[0];
+    if (!route) throw new Error(`aucun trajet : ${origin} → ${destination}`);
+    const steps = (route.legs || []).flatMap(l => l.steps || []);
+    const ferry = steps.some(st => /traversier|ferry|\bbac\b/i.test((st.navigationInstruction && st.navigationInstruction.instructions) || ''));
+    return { km: route.distanceMeters / 1000, ferry };
+}
+
+async function calcQuickKm() {
+    const st = $('q-calc-status');
+    const say = (t, bad) => { st.textContent = t; st.style.color = bad ? '#ff6b6b' : 'var(--green)'; };
+    if (!MAPS.key)  return say('Entre ta clé Google dans RÉGLAGES', true);
+    if (!MAPS.home) return say('Entre ton adresse de départ dans RÉGLAGES', true);
+    const stops = [$('q-addr').value.trim(), ...quickDates.map(d => (d.addr || '').trim())];
+    const miss = stops.findIndex(a => !a);
+    if (miss >= 0) return say(`Il manque l'adresse de la date ${miss + 1}`, true);
+    say('calcul…');
+    try {
+        const jobs = [['aller', MAPS.home, stops[0]], ['back0', stops[0], MAPS.home]];
+        stops.slice(1).forEach((a, i) => { jobs.push([`from${i + 1}`, stops[i], a], [`back${i + 1}`, a, MAPS.home]); });
+        const res = await Promise.all(jobs.map(([k, o, dst]) => routeKm(o, dst).then(r => [k, r])));
+        const R = Object.fromEntries(res);
+        const fire = el => el.dispatchEvent(new Event('input', { bubbles: true }));
+        $('q-km-aller').value = Math.round(R.aller.km);  fire($('q-km-aller'));
+        $('q-km-retour').value = Math.round(R.back0.km); fire($('q-km-retour'));
+        quickDates.forEach((d, i) => {
+            d.kmFrom = String(Math.round(R['from' + (i + 1)].km));
+            d.kmBack = String(Math.round(R['back' + (i + 1)].km));
+            d.detour = '';
+        });
+        renderQuickDates();
+        renderQuickPackagesNow();
+        const ferry = res.some(([, r]) => r.ferry);
+        say(ferry ? '⚠ un trajet semble contenir un traversier — vérifie dans Google Maps' : 'km calculés (traversiers évités) ✓', ferry);
+    } catch (e) {
+        say('Erreur Google : ' + e.message, true);
+    }
+}
+$('q-calc-km').addEventListener('click', calcQuickKm);
+
+// ── Lien pré-chargé ───────────────────────────────────────────────────────────
+// soumission_v3.html?km=671&debut=18:00&fin=21:00&date=2027-02-28&ville=Québec&pkg=mario&d2_from=178&d2_pkg=arcade&mode=diff&go=1
+//   km, kr (retour), debut, fin, date, ville, int=1, repas=1 (repas fournis), pkg=id,id   → date 1
+//   d2_date, d2_ville, d2_from, d2_back, d2_detour, d2_debut, d2_fin, d2_int, d2_pkg   → date 2 (d3_… pour la date 3, etc.)
+//   mode=divise|diff, ov=0.mario.soir,1.arcade.inter (nuités retirées), go=1 (crée les options à l'ouverture)
+function quickStateToParams(go) {
+    const p = new URLSearchParams();
+    const put = (k, v) => { if (v !== undefined && v !== null && v !== '' && v !== false) p.set(k, v === true ? '1' : v); };
+    const aller = $('q-km-aller').value, retour = $('q-km-retour').value;
+    put('km', aller); if (retour !== aller) put('kr', retour);
+    put('debut', $('q-debut').value); put('fin', $('q-fin').value);
+    put('date', $('q-date').value); put('ville', $('q-lieu').value.trim()); put('addr', $('q-addr').value.trim()); put('int', $('q-int').checked); put('repas', $('q-repas').checked);
+    put('pkg', [...quickSelectedPkgs].join(','));
+    if (quickDates.length) put('mode', quickMode);
+    quickDates.forEach((d, i) => {
+        const n = i + 2;
+        put(`d${n}_date`, d.date); put(`d${n}_ville`, d.lieu); put(`d${n}_addr`, d.addr); put(`d${n}_from`, d.kmFrom); put(`d${n}_back`, d.kmBack);
+        put(`d${n}_detour`, d.detour); put(`d${n}_debut`, d.debut); put(`d${n}_fin`, d.fin); put(`d${n}_int`, d.interieur); put(`d${n}_repas`, d.repas);
+        put(`d${n}_pkg`, (d.pkgIds || []).join(','));
+    });
+    const ov = [];
+    Object.entries(quickNuitOverride).forEach(([key, flags]) => {
+        const [k, id] = key.split('|');
+        Object.entries(flags).forEach(([f, on]) => { if (on) ov.push(`${k}.${id}.${f}`); });
+    });
+    put('ov', ov.join(','));
+    if (go) p.set('go', '1');
+    return p;
+}
+
+function applyParamsToQuick(p) {
+    const has = k => p.has(k);
+    if (![...p.keys()].some(k => /^(km|kr|debut|fin|date|ville|addr|int|pkg|mode|ov|go|d\d+_.+)$/.test(k))) return false;
+    const fire = (el, t = 'input') => el.dispatchEvent(new Event(t, { bubbles: true }));
+    const validIds = new Set(QUICK_PACKAGES.map(x => x.id));
+    const ids = str => (str || '').split(',').map(x => x.trim()).filter(x => validIds.has(x));
+
+    if (has('km')) { $('q-km-aller').value = p.get('km'); fire($('q-km-aller')); }
+    if (has('kr')) { $('q-km-retour').value = p.get('kr'); fire($('q-km-retour')); }
+    $('q-debut').value = p.get('debut') || ''; $('q-fin').value = p.get('fin') || '';
+    $('q-date').value  = p.get('date')  || ''; $('q-lieu').value = p.get('ville') || ''; $('q-addr').value = p.get('addr') || '';
+    $('q-int').checked = p.get('int') === '1';
+    $('q-repas').checked = p.get('repas') === '1';
+    quickSelectedPkgs = new Set(ids(p.get('pkg')));
+    $('q-gen').disabled = quickSelectedPkgs.size === 0;
+
+    quickMode = p.get('mode') === 'diff' ? 'diff' : 'divise';
+    quickDates = [];
+    for (let n = 2; [...p.keys()].some(k => k.startsWith(`d${n}_`)); n++) {
+        quickDates.push({
+            date: p.get(`d${n}_date`) || '', lieu: p.get(`d${n}_ville`) || '', addr: p.get(`d${n}_addr`) || '',
+            kmFrom: p.get(`d${n}_from`) || '', kmBack: p.get(`d${n}_back`) || '', detour: p.get(`d${n}_detour`) || '',
+            debut: p.get(`d${n}_debut`) || '', fin: p.get(`d${n}_fin`) || '',
+            interieur: p.get(`d${n}_int`) === '1', repas: p.get(`d${n}_repas`) === '1', pkgIds: ids(p.get(`d${n}_pkg`))
+        });
+    }
+    quickNuitOverride = {};
+    (p.get('ov') || '').split(',').filter(Boolean).forEach(tok => {
+        const [k, id, f] = tok.split('.');
+        if (k !== undefined && id && f) getPkgOverride(k, id)[f] = true;
+    });
+
+    document.querySelector('.tab-btn[data-tab="rapide"]').click();
+    renderQuickDates();
+    renderQuickPackagesNow();
+    if (p.get('go') === '1' && quickSelectedPkgs.size) generateQuick();
+    return true;
+}
+
+function copyQuickLink(go) {
+    const url = location.href.split(/[?#]/)[0] + '?' + quickStateToParams(go).toString();
+    const done = () => { $('q-link-status').textContent = 'lien copié ✓'; setTimeout(() => $('q-link-status').textContent = '', 2500); };
+    navigator.clipboard.writeText(url).then(done).catch(() => { prompt('Copie ce lien :', url); });
+    try { history.replaceState(null, '', url); } catch (e) { /* file:// : tant pis, le lien est copié */ }
+}
+$('q-d1-down').addEventListener('click', () => moveQuickDate(0, +1));
+$('q-invert').addEventListener('click',  () => reorderQuickDates([...Array(1 + quickDates.length).keys()].reverse()));
+$('q-link').addEventListener('click',    () => copyQuickLink(false));
+$('q-link-go').addEventListener('click', () => copyQuickLink(true));
+
+applyParamsToQuick(new URLSearchParams(location.search || location.hash.replace(/^#/, '')));
+</script>
+</body>
+</html>
