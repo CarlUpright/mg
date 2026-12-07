@@ -442,7 +442,8 @@ const SETTINGS = { ...SETTINGS_DEFAULT };
 const MAPS_FILE = (typeof MAPS_CONFIG !== 'undefined' && MAPS_CONFIG) || {};
 // Clé restreinte au site (manettesgeantes.ca) + à l'API Routes : OK d'être dans la page publique.
 const MAPS_SITE_KEY = 'AIzaSyAnJWKpeJ6peNNY3UHfnEQIUr7Q1Sub4GU';
-const MAPS = { key: MAPS_FILE.key || MAPS_SITE_KEY, home: MAPS_FILE.home || '' };
+const MAPS_SITE_HOME = 'rue Lamontagne, Thetford Mines, QC, Canada';   // adresse de départ par défaut (modifiable dans RÉGLAGES)
+const MAPS = { key: MAPS_FILE.key || MAPS_SITE_KEY, home: MAPS_FILE.home || MAPS_SITE_HOME };
 // Doublons hérités de V2 (heures supp. ; 2 nuits = 1 nuit × quantité) : retirés en V3
 const LEGACY_DUPES = ["Heure d'animation supplémentaire", "Prolongation (1h)", "Frais d'hébergement (2 nuits)"];
 LEGACY_DUPES.forEach(k => delete ITEM_PRICES[k]);
