@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111111">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>mG Booking — Suivi des soumissions et clients</title>
+<style>
+:root{--red:#E30613;--ink:#1d1d1f;--mut:#6b6f76;--line:#e3e5e8;--bg:#f5f6f8;--card:#fff;--ok:#1a7f4b;--warn:#b86e00;--bad:#c4121f;--blue:#2457c5}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#111;color:#fff;display:flex;align-items:center;gap:20px;padding:0 20px;position:sticky;top:0;z-index:5;border-bottom:3px solid var(--red)}
+header h1{font-size:16px;margin:0;padding:14px 0;letter-spacing:.3px}
+nav{display:flex;gap:2px;flex:1}
+nav a{color:#ccc;text-decoration:none;padding:16px 14px;font-weight:600;font-size:14px;border-bottom:3px solid transparent;margin-bottom:-3px;cursor:pointer}
+nav a.on{color:#fff;border-bottom-color:var(--red)}
+nav a .n{background:var(--red);color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-left:5px}
+main{max-width:1250px;margin:0 auto;padding:20px}
+h2{font-size:18px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 16px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{margin:0 0 2px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card h3 .cnt{background:#eee;border-radius:10px;padding:0 8px;font-size:12px;color:#444}
+.card h3 .cnt.red{background:var(--red);color:#fff}
+.card .hint{color:var(--mut);font-size:12px;margin:0 0 8px}
+.row{display:flex;gap:6px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.row:first-of-type{border-top:0}
+.row .main{flex:1 1 240px;min-width:0}
+.row .acts{flex:0 1 auto}
+.row .t{font-weight:600}
+.row .t a{color:inherit;text-decoration:none;cursor:pointer}
+.row .t a:hover{text-decoration:underline}
+.row .d{color:var(--mut);font-size:12.5px}
+.row .acts{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.empty{color:var(--mut);padding:10px 0;font-size:13px}
+button,.btn{font:inherit;font-size:12.5px;font-weight:600;border:1px solid #cfd3d8;background:#fff;border-radius:6px;padding:5px 9px;cursor:pointer;color:var(--ink)}
+button:hover{background:#f0f1f3}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button.pri:hover{background:#c20511}
+button.ghost{border-color:transparent;color:var(--mut)}
+.tag{display:inline-block;border-radius:5px;padding:1px 7px;font-size:11.5px;font-weight:700}
+.t-piste{background:#eef0f3;color:#555}.t-a_envoyer{background:#ffe9d6;color:#a4510a}.t-envoyee{background:#e0ebff;color:var(--blue)}
+.t-acceptee{background:#dff3e6;color:var(--ok)}.t-refusee,.t-sans_suite{background:#f3e0e1;color:#8a2a30}
+.t-Paid{background:#dff3e6;color:var(--ok)}.t-Open{background:#e0ebff;color:var(--blue)}.t-Overdue{background:#fde0e1;color:var(--bad)}
+.t-musique{background:#ece4f7;color:#5b3a8c}.t-a_classer{background:#fff3cc;color:#7a5a00}.t-manettes{background:#e6eef7;color:#27507d}
+.late{color:var(--bad);font-weight:700}.soon{color:var(--warn);font-weight:700}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#fafbfc;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--mut);cursor:pointer;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+tr.click:hover{background:#fafbfc;cursor:pointer}
+.bar{display:flex;gap:10px;margin:0 0 14px;flex-wrap:wrap;align-items:center}
+input,select,textarea{font:inherit;font-size:14px;border:1px solid #cfd3d8;border-radius:6px;padding:7px 9px;background:#fff;width:100%}
+.bar input,.bar select{width:auto;min-width:200px}
+label{display:block;font-size:12px;font-weight:700;color:var(--mut);margin:10px 0 3px;text-transform:uppercase;letter-spacing:.3px}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:20}
+.modal-bg.on{display:flex}
+.modal{background:#fff;border-radius:12px;max-width:640px;width:100%;padding:20px 22px}
+.modal h3{margin:0 0 6px;font-size:17px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+.cols{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start}
+@media(max-width:900px){.cols{grid-template-columns:1fr}.two{grid-template-columns:1fr}.grid{grid-template-columns:1fr}}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13.5px}.kv dt{color:var(--mut)}.kv dd{margin:0}
+.tl{border-left:2px solid var(--line);margin:6px 0 0 6px;padding-left:14px}
+.tl .it{position:relative;padding:7px 0}
+.tl .it:before{content:"";position:absolute;left:-20px;top:13px;width:10px;height:10px;border-radius:50%;background:#bbb;border:2px solid #fff}
+.tl .it.q:before{background:var(--blue)}.tl .it.i:before{background:var(--ok)}
+.note{white-space:pre-wrap;font-size:13px;color:#444}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;z-index:30;display:none}
+.warnbar{background:#fff3cc;border:1px solid #ecd37a;border-radius:8px;padding:8px 12px;margin-bottom:14px;font-size:13px}
+a.lnk{color:var(--blue);cursor:pointer}
+#saveStatus{font-size:12.5px;color:#bbb;white-space:nowrap;cursor:default}
+#saveStatus.ok{color:#7fd8a3}#saveStatus.wait{color:#ffd37a}#saveStatus.err{color:#ff8f96;font-weight:700;cursor:pointer}
+#btnUser{background:transparent;border-color:#444;color:#ddd}
+#btnUser:hover{background:#222}
+.login{max-width:520px;margin:30px auto}
+.login ol{padding-left:20px;font-size:13.5px;color:#444}
+.login code{background:#eef0f3;padding:1px 5px;border-radius:4px;font-size:12.5px}
+.err-msg{color:var(--bad);font-weight:600;margin:8px 0}
+.hist td{font-size:13px}.hist .fld{color:#444}.hist .old{color:#8a2a30;text-decoration:line-through}.hist .new{color:var(--ok)}
+@media(max-width:760px){
+  header{flex-wrap:wrap;gap:4px 10px;padding:0 10px}
+  header h1{padding:10px 0}
+  nav{order:3;flex:1 0 100%;overflow-x:auto}
+  nav a{padding:10px 11px;white-space:nowrap}
+  main{padding:12px}
+  table{display:block;overflow-x:auto}
+  button,.btn{padding:8px 11px;font-size:13.5px}
+  #btnNewQuote{margin-left:auto}
+  .bar input,.bar select{min-width:0;width:100%}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>mG Booking</h1>
+  <nav id="nav"></nav>
+  <span id="saveStatus" title=""></span>
+  <button id="btnUser" title="Changer le nom utilisé dans l'historique"></button>
+  <button id="btnNewQuote" class="pri">+ Soumission</button>
+</header>
+<main id="app"></main>
+<div class="modal-bg" id="mbg"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+/* ====================== stockage: dépôt GitHub privé ====================== */
+// Les données ne sont JAMAIS dans cette page: elles vivent dans db.json du dépôt privé ci-dessous.
+// Chaque sauvegarde = un commit (auteur = la personne) + une ligne dans history/AAAA-MM.jsonl.
+const REPO='CarlUpright/mg-booking-data', GH='https://api.github.com';
+const LSK={user:'mgbooking.user',token:'mgbooking.token',pend:'mgbooking.pendingHistory'};
+const COLS={clients:{key:'id',type:'client'},quotes:{key:'id',type:'soumission'},invoices:{key:'no',type:'facture'}};
+let DB=null, SHA=null, ETAG=null, SERVER=null, USER=localStorage.getItem(LSK.user)||'', TOKEN=localStorage.getItem(LSK.token)||'';
+let dirty=0, saving=false, saveTimer=null, retryTimer=null, labels=[], CUR_ACT='', lastSavedAt='', saveState='ok', saveErr='', HIST=null, HISTMONTHS=2, loginErr='';
+
+const b64enc=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=0x8000)r+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(r);};
+const b64dec=s=>{const r=atob(s.replace(/\s/g,''));const b=new Uint8Array(r.length);for(let i=0;i<r.length;i++)b[i]=r.charCodeAt(i);return new TextDecoder().decode(b);};
+
+async function gh(path,opt={}){
+  const r=await fetch(GH+path,Object.assign({},opt,{headers:Object.assign({'Accept':'application/vnd.github+json','Authorization':'Bearer '+TOKEN,'X-GitHub-Api-Version':'2022-11-28'},opt.headers||{})}));
+  return r;
+}
+const ghErr=async r=>{let m='';try{m=(await r.json()).message||'';}catch(e){}return new Error(`GitHub ${r.status}${m?': '+m:''}`);};
+
+async function ghGetFile(path,etag){
+  const r=await gh(`/repos/${REPO}/contents/${path}?ref=main&_=${Date.now()}`,etag?{headers:{'If-None-Match':etag},cache:'no-store'}:{cache:'no-store'});
+  if(r.status===304)return{notModified:true};
+  if(r.status===404)return{missing:true};
+  if(!r.ok)throw await ghErr(r);
+  const j=await r.json();let text;
+  if(j.content)text=b64dec(j.content);
+  else{const b=await gh(`/repos/${REPO}/git/blobs/${j.sha}`,{headers:{'Accept':'application/vnd.github.raw+json'}});if(!b.ok)throw await ghErr(b);text=await b.text();}
+  return{text,sha:j.sha,etag:r.headers.get('ETag')};
+}
+async function ghPutFile(path,text,sha,message){
+  const body={message,content:b64enc(text),branch:'main',committer:{name:USER||'mG Booking',email:'mg-booking@users.noreply.github.com'},author:{name:USER||'mG Booking',email:'mg-booking@users.noreply.github.com'}};
+  if(sha)body.sha=sha;
+  const r=await gh(`/repos/${REPO}/contents/${path}`,{method:'PUT',body:JSON.stringify(body)});
+  if(r.status===409||r.status===422){const e=new Error('conflict');e.conflict=true;throw e;}
+  if(!r.ok)throw await ghErr(r);
+  return (await r.json()).content.sha;
+}
+
+/* ---- différences et fusion par élément ---- */
+const clone=o=>JSON.parse(JSON.stringify(o));
+function snap(db){const s={settings:JSON.stringify(db.settings||{})};for(const c in COLS){s[c]={};for(const e of db[c]||[])s[c][e[COLS[c].key]]=JSON.stringify(e);}return s;}
+function diffDB(db,server){ // changements locaux par rapport au dernier état connu du serveur
+  const ch={settings:null};for(const c in COLS){ch[c]={up:[],del:[]};const k=COLS[c].key,seen=new Set();
+    for(const e of db[c]){const id=e[k];seen.add(id);if(server[c][id]!==JSON.stringify(e))ch[c].up.push(clone(e));}
+    for(const id in server[c])if(!seen.has(id))ch[c].del.push(id);}
+  if(JSON.stringify(db.settings||{})!==server.settings)ch.settings=clone(db.settings);
+  return ch;
+}
+const hasChanges=ch=>ch.settings||Object.keys(COLS).some(c=>ch[c].up.length||ch[c].del.length);
+const trunc=v=>{let s=typeof v==='string'?v:JSON.stringify(v);if(s===undefined)s='';return s.length>240?s.slice(0,240)+'…':s;};
+function entLabel(db,c,e){
+  if(c==='clients')return e.name;
+  const cl=(db.clients||[]).find(x=>x.id===e.clientId);const cn=cl?cl.name:'?';
+  return c==='quotes'?`${e.title} — ${cn}`:`${e.no} — ${cn}`;
+}
+function applyChanges(base,ch,meta){ // base = état courant du serveur; retourne {merged, entries}
+  const m=clone(base),entries=[];
+  const E=(op,c,e,extra)=>entries.push(Object.assign({ts:meta.ts,user:meta.user,action:meta.action,type:COLS[c].type,op,id:e[COLS[c].key],label:entLabel(m,c,e)},extra));
+  for(const c in COLS){const k=COLS[c].key;m[c]=m[c]||[];
+    for(const e of ch[c].up){const i=m[c].findIndex(x=>x[k]===e[k]);
+      if(i<0){m[c].push(clone(e));E('create',c,e,{after:clone(e)});}
+      else{const old=m[c][i],fields={};for(const f of new Set([...Object.keys(old),...Object.keys(e)]))if(JSON.stringify(old[f])!==JSON.stringify(e[f]))fields[f]=[trunc(old[f]),trunc(e[f])];
+        if(Object.keys(fields).length){m[c][i]=clone(e);E('update',c,e,{changes:fields});}}}
+    for(const id of ch[c].del){const i=m[c].findIndex(x=>x[k]===id);if(i>=0){const old=m[c][i];E('delete',c,old,{before:clone(old)});m[c].splice(i,1);}}}
+  if(ch.settings){const f={};for(const x of new Set([...Object.keys(m.settings||{}),...Object.keys(ch.settings)]))if(JSON.stringify((m.settings||{})[x])!==JSON.stringify(ch.settings[x]))f[x]=[trunc((m.settings||{})[x]),trunc(ch.settings[x])];
+    if(Object.keys(f).length){m.settings=clone(ch.settings);entries.push({ts:meta.ts,user:meta.user,action:meta.action,type:'réglages',op:'update',id:'settings',label:'Réglages',changes:f});}}
+  return{merged:m,entries};
+}
+
+/* ---- journal (history/AAAA-MM.jsonl, ajout seulement) ---- */
+const pendingHist=()=>{try{return JSON.parse(localStorage.getItem(LSK.pend)||'[]');}catch(e){return[];}};
+const setPendingHist=a=>localStorage.setItem(LSK.pend,JSON.stringify(a));
+async function flushHistory(){
+  let p=pendingHist();if(!p.length)return;
+  const byMonth={};p.forEach(e=>(byMonth[e.ts.slice(0,7)]=byMonth[e.ts.slice(0,7)]||[]).push(e));
+  for(const mo in byMonth){
+    for(let tries=0;tries<4;tries++){
+      const f=await ghGetFile(`history/${mo}.jsonl`);
+      const old=f.missing?'':f.text;const add=byMonth[mo].map(e=>JSON.stringify(e)).join('\n')+'\n';
+      try{await ghPutFile(`history/${mo}.jsonl`,old+(old&&!old.endsWith('\n')?'\n':'')+add,f.missing?null:f.sha,`Journal ${mo}: ${byMonth[mo].length} entrée(s)`);
+        const left=pendingHist().filter(e=>!byMonth[mo].some(x=>x.ts===e.ts&&x.id===e.id&&x.op===e.op&&x.action===e.action));setPendingHist(left);break;}
+      catch(e){if(!e.conflict)throw e;}
+    }
+  }
+  HIST=null;
+}
+
+/* ---- chargement et sauvegarde ---- */
+async function loadFromServer(){
+  const f=await ghGetFile('db.json');
+  if(f.missing)throw new Error("db.json introuvable dans le dépôt de données.");
+  DB=JSON.parse(f.text);SHA=f.sha;ETAG=f.etag;SERVER=snap(DB);
+}
+function save(label){
+  const l=label||ACTION_LABELS[CUR_ACT]||'Modification';if(!labels.includes(l))labels.push(l);
+  dirty++;setStatus('wait');clearTimeout(saveTimer);saveTimer=setTimeout(flush,1500);
+}
+async function flush(){
+  clearTimeout(saveTimer);clearTimeout(retryTimer);
+  if(saving){return;}
+  const ch=diffDB(DB,SERVER);
+  if(!hasChanges(ch)){dirty=0;labels=[];setStatus('ok');return;}
+  saving=true;setStatus('wait');
+  const startDirty=dirty,action=labels.join(' · ')||'Modification',meta={ts:new Date().toISOString(),user:USER||'inconnu',action};
+  try{
+    let base=null,sha=SHA,res=null;
+    // on suppose d'abord que le serveur est à l'état connu; en cas de conflit on relit et on fusionne
+    for(let tries=0;tries<5;tries++){
+      if(tries===0){base=reconstructServer();}
+      else{const f=await ghGetFile('db.json');base=JSON.parse(f.text);sha=f.sha;}
+      res=applyChanges(base,ch,meta);
+      try{const nsha=await ghPutFile('db.json',JSON.stringify(res.merged,null,1)+'\n',sha,`${meta.user} : ${action}${res.entries[0]?' — '+res.entries[0].label:''}${res.entries.length>1?` (+${res.entries.length-1})`:''}`);SHA=nsha;break;}
+      catch(e){if(!e.conflict||tries===4)throw e;res=null;}
+    }
+    if(!res)throw new Error('Conflit non résolu');
+    setPendingHist(pendingHist().concat(res.entries));
+    if(dirty===startDirty){DB=res.merged;labels=[];dirty=0;}
+    SERVER=snap(res.merged);ETAG=null;
+    lastSavedAt=new Date().toISOString();saveErr='';
+    try{await flushHistory();}catch(e){/* le journal sera renvoyé au prochain essai */}
+    saving=false;setStatus(dirty?'wait':'ok');if(dirty)saveTimer=setTimeout(flush,400);
+    if(!modalOpen())render();
+  }catch(e){
+    saving=false;saveErr=e.message||String(e);setStatus('err');retryTimer=setTimeout(flush,8000);
+  }
+}
+function reconstructServer(){ // reconstruit l'état serveur connu à partir de l'instantané
+  const o={settings:JSON.parse(SERVER.settings)};for(const c in COLS)o[c]=Object.values(SERVER[c]).map(s=>JSON.parse(s));return o;
+}
+async function poll(){
+  if(saving||dirty||!TOKEN||modalOpen())return;
+  try{const f=await ghGetFile('db.json',ETAG);if(f.notModified||f.missing)return;
+    if(f.sha!==SHA){DB=JSON.parse(f.text);SHA=f.sha;SERVER=snap(DB);render();toast('Données mises à jour (modifiées ailleurs)');}ETAG=f.etag;
+  }catch(e){}
+}
+const modalOpen=()=>document.querySelector('#mbg')&&document.querySelector('#mbg').classList.contains('on');
+function setStatus(s){saveState=s;const el=document.querySelector('#saveStatus');if(!el)return;
+  const t=lastSavedAt?new Date(lastSavedAt).toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'}):'';
+  el.className=s;el.textContent=s==='ok'?(t?`✓ Enregistré ${t}`:'✓ À jour'):s==='wait'?'Enregistrement…':'⚠ Non enregistré — nouvel essai';
+  el.title=s==='err'?`${saveErr}\nClique pour réessayer maintenant.`:'';}
+window.addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue='';}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
+setInterval(poll,30000);
+
+const ACTION_LABELS={sent:'Soumission marquée envoyée',relance:'Relance notée',snooze:'Rappel reporté de 3 jours',accept:'Soumission acceptée',lost:'Soumission classée sans suite',
+  billed:'Facture liée à la soumission',paid:'Facture marquée payée',snoozec:'Recontact reporté de 30 jours',norec:'Client exclu du recontact annuel',saveq:'Soumission enregistrée',
+  delq:'Soumission supprimée',savec:'Fiche client enregistrée',saveinv:'Facture ajoutée',doimport:'Import de factures',import:"Restauration d'une sauvegarde",setting:'Réglage modifié'};
+const S=()=>DB.settings;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=p=>p+'-'+Math.random().toString(36).slice(2,9);
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>iso(new Date());
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d);};
+const addYears=(s,n)=>{const d=parse(s);d.setFullYear(d.getFullYear()+n);return iso(d);};
+const diffDays=(a,b)=>Math.round((parse(a)-parse(b))/86400000); // a-b
+const MOIS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+const fd=s=>{if(!s)return '—';const d=parse(s);return d.getDate()+' '+MOIS[d.getMonth()]+' '+d.getFullYear();};
+const money=n=>n==null||n===''?'—':Number(n).toLocaleString('fr-CA',{style:'currency',currency:'CAD'});
+const STATUS={piste:'Piste',a_envoyer:'À envoyer',envoyee:'Envoyée',acceptee:'Acceptée',refusee:'Refusée',sans_suite:'Sans suite'};
+const CATS={manettes:'ManettesGÉANTES',musique:'Musique',a_classer:'À classer'};
+const OPEN=['piste','a_envoyer','envoyee'];
+const client=id=>DB.clients.find(c=>c.id===id);
+const cInv=id=>DB.invoices.filter(i=>i.clientId===id).sort((a,b)=>b.date.localeCompare(a.date));
+const cQuotes=id=>DB.quotes.filter(q=>q.clientId===id);
+const tag=(k,t)=>`<span class="tag t-${k}">${esc(t||k)}</span>`;
+function relDay(s){ if(!s)return ''; const n=diffDays(s,today());
+  if(n<0) return `<span class="late">en retard de ${-n} j</span>`;
+  if(n===0) return `<span class="soon">aujourd'hui</span>`;
+  if(n<=7) return `<span class="soon">dans ${n} j</span>`;
+  return `dans ${n} j`; }
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2600);}
+
+/* ====================== calculs ====================== */
+function followUps(){ // rappels à traiter (soumissions envoyées + pistes avec date)
+  return DB.quotes.filter(q=>OPEN.includes(q.status)&&q.followUpDate).sort((a,b)=>a.followUpDate.localeCompare(b.followUpDate));
+}
+function toSend(){ return DB.quotes.filter(q=>q.status==='a_envoyer'||(q.status==='piste'&&!q.followUpDate))
+  .sort((a,b)=>(a.eventDate||'9999').localeCompare(b.eventDate||'9999')); }
+function toBill(){ return DB.quotes.filter(q=>q.status==='acceptee'&&!q.invoiceNo&&q.eventDate&&q.eventDate<=today()); }
+function unpaid(){ return DB.invoices.filter(i=>i.status!=='Paid').sort((a,b)=>a.date.localeCompare(b.date)); }
+function recontact(){
+  const t=today(), lead=+S().recontactLeadDays||0, out=[];
+  for(const c of DB.clients){
+    if(c.category!=='manettes'||c.noRecontact) continue;
+    if(c.snoozeUntil&&c.snoozeUntil>t) continue;
+    const inv=cInv(c.id); if(!inv.length) continue;
+    const last=inv[0].date;
+    if(diffDays(t,last)>730) continue;                       // plus de 2 ans: considéré inactif
+    const qs=cQuotes(c.id);
+    if(qs.some(q=>OPEN.includes(q.status)||(q.status==='acceptee'&&q.eventDate>=t))) continue; // déjà en cours
+    const due=addDays(addYears(last,1),-lead);
+    if(diffDays(due,t)<=30) out.push({c,last,due});
+  }
+  return out.sort((a,b)=>a.due.localeCompare(b.due));
+}
+const summary=c=>{const inv=cInv(c.id);return{n:inv.length,total:inv.reduce((s,i)=>s+i.total,0),last:inv[0]?inv[0].date:''};};
+
+/* ====================== navigation ====================== */
+const TABS=[['today','Aujourd\'hui'],['quotes','Soumissions'],['clients','Clients'],['invoices','Factures'],['history','Historique'],['settings','Réglages']];
+let view='today', clientId=null, qFilter='open', cSearch='', cCat='manettes', iFilter='all', iSearch='';
+function go(v,id){view=v;clientId=id||null;location.hash=id?`${v}/${id}`:v;render();window.scrollTo(0,0);}
+window.addEventListener('hashchange',()=>{const [v,id]=location.hash.slice(1).split('/');if(v&&v!==view+(clientId?'':'')||id!==clientId){view=v||'today';clientId=id||null;render();}});
+function renderNav(){
+  const n={today:followUps().filter(q=>q.followUpDate<=today()).length+toSend().length+toBill().length+recontact().length};
+  $('#nav').innerHTML=TABS.map(([k,l])=>`<a data-go="${k}" class="${view===k?'on':''}">${l}${n[k]?`<span class="n">${n[k]}</span>`:''}</a>`).join('');
+}
+function render(){
+  if(!DB){ $('#nav').innerHTML=''; $('#app').innerHTML=(TOKEN&&USER)?`<p class="sub" style="padding:30px">${loginErr?`<span class="err-msg">${esc(loginErr)}</span><br>`:'Chargement des données…'}${loginErr?'<br><button data-act="logout">Se reconnecter</button>':''}</p>`:vLogin(); return; }
+  renderNav(); const f={today:vToday,quotes:vQuotes,clients:vClients,invoices:vInvoices,history:vHistory,settings:vSettings}[view]||vToday; $('#app').innerHTML=f();
+  $('#btnUser').textContent='👤 '+(USER||'?');
+}
+function vLogin(){
+  return `<div class="card login"><h2>Connexion</h2><p class="sub">Les données sont dans un dépôt GitHub privé. Cet appareil a besoin d'un jeton d'accès (une seule fois).</p>
+  <label>Ton nom (pour l'historique des modifications)</label><input id="l-name" value="${esc(USER)}" placeholder="Ex. Carl" autocomplete="name">
+  <label>Jeton d'accès GitHub</label><input id="l-token" type="password" placeholder="github_pat_…" autocomplete="off">
+  ${loginErr?`<div class="err-msg">${esc(loginErr)}</div>`:''}
+  <p style="margin-top:12px"><button class="pri" data-act="login">Se connecter</button></p>
+  <details style="margin-top:14px"><summary><b>Comment créer le jeton ?</b></summary><ol>
+   <li>Sur github.com (compte <code>CarlUpright</code>) : Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token.</li>
+   <li>Repository access : <b>Only select repositories</b> → <code>mg-booking-data</code> seulement.</li>
+   <li>Permissions → Repository permissions → <b>Contents : Read and write</b> (rien d'autre).</li>
+   <li>Choisis une expiration, génère, copie le jeton et colle-le ici.</li></ol>
+   <p class="hint">Le jeton reste dans le navigateur de cet appareil seulement. Si l'appareil est perdu, révoque-le sur GitHub.</p></details></div>`;
+}
+let HISTLOADING=false;
+async function loadHistory(){
+  if(HISTLOADING)return;HISTLOADING=true;
+  try{const now=new Date(),out=[];
+    for(let i=0;i<HISTMONTHS;i++){const d=new Date(now.getFullYear(),now.getMonth()-i,1),mo=d.getFullYear()+'-'+pad(d.getMonth()+1);
+      const f=await ghGetFile(`history/${mo}.jsonl`);if(f.missing)continue;
+      f.text.split('\n').filter(Boolean).forEach(l=>{try{out.push(JSON.parse(l));}catch(e){}});}
+    pendingHist().forEach(e=>out.push(Object.assign({pending:true},e)));
+    HIST=out.sort((a,b)=>b.ts.localeCompare(a.ts));
+  }catch(e){HIST=[];toast('Historique indisponible: '+e.message);}
+  HISTLOADING=false;if(view==='history')render();
+}
+let hQ='',hU='';
+function vHistory(){
+  if(!HIST){loadHistory();return '<h2>Historique</h2><p class="sub">Chargement du journal…</p>';}
+  const q=hQ.toLowerCase(),users=[...new Set(HIST.map(e=>e.user))];
+  const list=HIST.filter(e=>(!hU||e.user===hU)&&(!q||(e.label+' '+e.action+' '+e.type+' '+JSON.stringify(e.changes||'')).toLowerCase().includes(q))).slice(0,500);
+  const OP={create:'Créé',update:'Modifié',delete:'Supprimé'};
+  return `<h2>Historique des modifications</h2><p class="sub">Qui a fait quoi et quand (${HIST.length} entrées sur ${HISTMONTHS} mois). Le journal complet est dans le dépôt <code>${REPO}</code>, dossier <code>history/</code>; chaque sauvegarde est aussi un commit Git.</p>
+  <div class="bar"><input placeholder="Rechercher…" value="${esc(hQ)}" data-set="hQ"><select data-set="hU"><option value="">Tout le monde</option>${users.map(u=>`<option ${u===hU?'selected':''}>${esc(u)}</option>`).join('')}</select>
+  <button data-act="histmore">Charger 3 mois de plus</button></div>
+  <table class="hist"><tr><th>Quand</th><th>Qui</th><th>Action</th><th>Élément</th><th>Détails</th></tr>
+  ${list.map(e=>{const d=new Date(e.ts);return `<tr><td style="white-space:nowrap">${fd(iso(d))}<br><span class="d" style="color:var(--mut)">${d.toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'})}${e.pending?' ⏳':''}</span></td><td>${esc(e.user)}</td>
+   <td>${esc(e.action)}<br><span class="tag t-${e.op==='delete'?'refusee':e.op==='create'?'acceptee':'envoyee'}">${OP[e.op]||e.op}</span></td><td>${esc(e.type)} — ${esc(e.label)}</td>
+   <td>${e.changes?Object.entries(e.changes).map(([k,v])=>`<div><span class="fld">${esc(k)} :</span> <span class="old">${esc(v[0])}</span> → <span class="new">${esc(v[1])}</span></div>`).join(''):e.before?'<span class="d" style="color:var(--mut)">Copie conservée dans le journal</span>':''}</td></tr>`}).join('')||'<tr><td colspan="5" class="empty">Aucune entrée.</td></tr>'}</table>`;
+}
+
+/* ====================== vue: aujourd'hui ====================== */
+function qRow(q,acts){
+  const c=client(q.clientId);
+  return `<div class="row"><div class="main"><div class="t"><a data-client="${c.id}">${esc(c.name)}</a></div>
+  <div class="d">${esc(q.title)}${q.eventDate?` · événement ${fd(q.eventDate)}`:''}${q.amount!=null?` · ${money(q.amount)}`:''}</div>
+  ${acts.info?`<div class="d">${acts.info}</div>`:''}</div>
+  <div class="acts">${acts.btns}</div></div>`;
+}
+function vToday(){
+  const t=today(), fu=followUps(), due=fu.filter(q=>q.followUpDate<=addDays(t,7)), later=fu.length-due.length;
+  const ts=toSend(), tb=toBill(), up=unpaid(), rc=recontact();
+  const lateN=due.filter(q=>q.followUpDate<t).length;
+  return `<h2>Aujourd'hui — ${fd(t)}</h2><p class="sub">Ce qu'il ne faut pas oublier.</p>
+  <div class="grid">
+   <div class="card"><h3>Rappels à faire <span class="cnt ${lateN?'red':''}">${due.length}</span></h3>
+    <p class="hint">Soumissions envoyées sans réponse (rappel ${S().followUpDays} j après l'envoi) et pistes datées. ${later?`${later} autre(s) plus tard.`:''}</p>
+    ${due.length?due.map(q=>qRow(q,{info:`${tag(q.status,STATUS[q.status])} ${q.sentDate?`envoyée ${fd(q.sentDate)} · `:''}rappel ${relDay(q.followUpDate)}${q.followUps?` · ${q.followUps} relance(s) déjà faite(s)`:''}`,
+      btns:`<button class="pri" data-act="relance" data-id="${q.id}">Relancé ✓</button><button data-act="snooze" data-id="${q.id}">+3 j</button><button data-act="accept" data-id="${q.id}">Acceptée</button><button data-act="lost" data-id="${q.id}">Sans suite</button><button data-act="editq" data-id="${q.id}">…</button>`})).join(''):'<div class="empty">Aucun rappel pour cette semaine. 🎉</div>'}
+   </div>
+   <div class="card"><h3>Soumissions à envoyer <span class="cnt ${ts.length?'red':''}">${ts.length}</span></h3>
+    <p class="hint">Demandes reçues pour lesquelles aucune soumission n'est partie.</p>
+    ${ts.length?ts.map(q=>qRow(q,{info:`${tag(q.status,STATUS[q.status])} ${esc(q.notes||'').slice(0,140)}`,
+      btns:`<button class="pri" data-act="sent" data-id="${q.id}">Envoyée ✓</button><button data-act="editq" data-id="${q.id}">Modifier</button>`})).join(''):'<div class="empty">Rien en attente.</div>'}
+   </div>
+   <div class="card"><h3>À recontacter pour l'an prochain <span class="cnt ${rc.length?'red':''}">${rc.length}</span></h3>
+    <p class="hint">Clients ManettesGÉANTES dont le dernier événement remonte à ~1 an (rappel ${S().recontactLeadDays} j avant l'anniversaire), sans soumission en cours.</p>
+    ${rc.length?rc.map(({c,last,due})=>`<div class="row"><div class="main"><div class="t"><a data-client="${c.id}">${esc(c.name)}</a></div>
+      <div class="d">Dernière facture ${fd(last)} · ${summary(c).n} facture(s) · ${money(summary(c).total)} · ${due<t?`<span class="late">à recontacter depuis ${-diffDays(due,t)} j</span>`:`à recontacter ${relDay(due)}`}</div></div>
+      <div class="acts"><button class="pri" data-act="newfor" data-id="${c.id}">Piste ${(+last.slice(0,4)+1)}</button><button data-act="snoozec" data-id="${c.id}">+30 j</button><button class="ghost" data-act="norec" data-id="${c.id}">Jamais</button></div></div>`).join(''):'<div class="empty">Personne à relancer pour le moment.</div>'}
+   </div>
+   <div class="card"><h3>À facturer <span class="cnt ${tb.length?'red':''}">${tb.length}</span></h3>
+    <p class="hint">Soumissions acceptées dont l'événement est passé et sans numéro de facture.</p>
+    ${tb.length?tb.map(q=>qRow(q,{info:`événement passé depuis ${diffDays(t,q.eventDate)} j`,btns:`<button class="pri" data-act="billed" data-id="${q.id}">Facturée…</button>`})).join(''):'<div class="empty">Tout est facturé.</div>'}
+   </div>
+   <div class="card"><h3>Factures impayées <span class="cnt ${up.length?'red':''}">${up.length}</span></h3>
+    <p class="hint">${money(up.reduce((s,i)=>s+i.total,0))} à recevoir.</p>
+    ${up.length?up.map(i=>{const c=client(i.clientId);return `<div class="row"><div class="main"><div class="t"><a data-client="${c.id}">${esc(c.name)}</a></div>
+      <div class="d">${i.no} · ${fd(i.date)} · ${money(i.total)} · ${tag(i.status,i.status==='Overdue'?'En retard':'Ouverte')} depuis ${diffDays(t,i.date)} j</div></div>
+      <div class="acts"><button data-act="paid" data-no="${i.no}">Payée ✓</button></div></div>`}).join(''):'<div class="empty">Aucune.</div>'}
+   </div>
+  </div>`;
+}
+
+/* ====================== vue: soumissions ====================== */
+function vQuotes(){
+  const f=qFilter, list=DB.quotes.filter(q=>f==='all'||(f==='open'?OPEN.includes(q.status):q.status===f))
+    .sort((a,b)=>(b.sentDate||b.created||'').localeCompare(a.sentDate||a.created||''));
+  const opts=[['open','En cours'],['all','Toutes'],...Object.entries(STATUS)];
+  return `<h2>Soumissions</h2><p class="sub">Pistes, soumissions envoyées et leur suivi. Quand tu marques « Envoyée », le rappel est créé automatiquement à +${S().followUpDays} jours.</p>
+  <div class="bar"><select data-set="qFilter">${opts.map(([k,l])=>`<option value="${k}" ${k===f?'selected':''}>${l}</option>`).join('')}</select><button class="pri" data-act="newq">+ Nouvelle soumission</button></div>
+  <table><tr><th>Client</th><th>Objet</th><th>Événement</th><th class="num">Montant</th><th>Statut</th><th>Rappel</th><th></th></tr>
+  ${list.map(q=>{const c=client(q.clientId);return `<tr><td><a class="lnk" data-client="${c.id}">${esc(c.name)}</a></td><td>${esc(q.title)}${q.invoiceNo?` <span class="d">(${q.invoiceNo})</span>`:''}</td>
+   <td>${fd(q.eventDate)}</td><td class="num">${q.amount!=null?money(q.amount):'—'}</td><td>${tag(q.status,STATUS[q.status])}${q.sentDate?`<div class="d">envoyée ${fd(q.sentDate)}</div>`:''}</td>
+   <td>${OPEN.includes(q.status)&&q.followUpDate?fd(q.followUpDate)+'<br>'+relDay(q.followUpDate):'—'}</td>
+   <td style="white-space:nowrap">${q.status==='a_envoyer'||q.status==='piste'?`<button class="pri" data-act="sent" data-id="${q.id}">Envoyée ✓</button> `:''}<button data-act="editq" data-id="${q.id}">Modifier</button></td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Aucune soumission.</td></tr>'}</table>`;
+}
+
+/* ====================== vue: clients ====================== */
+function vClients(){
+  if(clientId) return vClient(client(clientId));
+  const s=cSearch.toLowerCase();
+  const list=DB.clients.filter(c=>(cCat==='all'||c.category===cCat)&&(!s||[c.name,...c.aliases,c.notes,...c.contacts.flatMap(x=>[x.name,x.email,x.phone])].join(' ').toLowerCase().includes(s)))
+    .map(c=>({c,s:summary(c)})).sort((a,b)=>(b.s.last||'').localeCompare(a.s.last||''));
+  return `<h2>Clients</h2><p class="sub">${DB.clients.length} fiches. Regroupe les noms de facturation d'une même organisation.</p>
+  <div class="bar"><input placeholder="Rechercher (nom, courriel, note…)" value="${esc(cSearch)}" data-set="cSearch">
+  <select data-set="cCat"><option value="manettes" ${cCat==='manettes'?'selected':''}>ManettesGÉANTES</option><option value="musique" ${cCat==='musique'?'selected':''}>Musique</option><option value="a_classer" ${cCat==='a_classer'?'selected':''}>À classer</option><option value="all" ${cCat==='all'?'selected':''}>Tous</option></select>
+  <button class="pri" data-act="newc">+ Client</button></div>
+  <table><tr><th>Client</th><th>Catégorie</th><th class="num">Factures</th><th class="num">Total</th><th>Dernière facture</th><th>Soumissions</th></tr>
+  ${list.map(({c,s})=>{const oq=cQuotes(c.id).filter(q=>OPEN.includes(q.status)).length;return `<tr class="click" data-client="${c.id}"><td><b>${esc(c.name)}</b>${c.contacts[0]?`<div class="d" style="color:var(--mut);font-size:12.5px">${esc(c.contacts[0].name||c.contacts[0].email)}</div>`:''}</td>
+   <td>${tag(c.category,CATS[c.category])}</td><td class="num">${s.n}</td><td class="num">${s.n?money(s.total):'—'}</td><td>${fd(s.last)}</td><td>${oq?tag('envoyee',oq+' en cours'):'—'}</td></tr>`}).join('')}</table>`;
+}
+function vClient(c){
+  if(!c) return '<p>Client introuvable.</p>';
+  const inv=cInv(c.id), qs=cQuotes(c.id), s=summary(c), t=today();
+  const items=[...qs.map(q=>({d:q.sentDate||q.created||q.eventDate||'',k:'q',q})),...inv.map(i=>({d:i.date,k:'i',i}))].sort((a,b)=>b.d.localeCompare(a.d));
+  const byYear={}; inv.forEach(i=>{byYear[i.date.slice(0,4)]=(byYear[i.date.slice(0,4)]||0)+i.total;});
+  let rec=''; if(c.category==='manettes'&&inv.length){const due=addDays(addYears(inv[0].date,1),-S().recontactLeadDays);
+    rec=c.noRecontact?'<span class="d">Marqué « ne pas recontacter »</span>':`Recontact suggéré : <b>${fd(due)}</b> (${relDay(due)||''})`;}
+  return `<p><a class="lnk" data-go="clients">← Clients</a></p>
+  <div class="bar" style="justify-content:space-between"><div><h2>${esc(c.name)} ${tag(c.category,CATS[c.category])}</h2>
+   <p class="sub">${s.n} facture(s) · ${money(s.total)} au total${s.last?` · dernière: ${fd(s.last)}`:''}</p></div>
+   <div><button class="pri" data-act="newfor" data-id="${c.id}">+ Soumission</button> <button data-act="editc" data-id="${c.id}">Modifier la fiche</button></div></div>
+  <div class="cols"><div>
+   <div class="card"><h3>Historique</h3><div class="tl">
+   ${items.map(x=>x.k==='q'?`<div class="it q"><b>${esc(x.q.title)}</b> ${tag(x.q.status,STATUS[x.q.status])}
+     <div class="d" style="color:var(--mut);font-size:12.5px">${x.q.sentDate?`envoyée ${fd(x.q.sentDate)}`:`créée ${fd(x.q.created)}`}${x.q.eventDate?` · événement ${fd(x.q.eventDate)}`:''}${x.q.amount!=null?` · ${money(x.q.amount)}`:''}${x.q.invoiceNo?` · ${x.q.invoiceNo}`:''}
+     ${OPEN.includes(x.q.status)&&x.q.followUpDate?` · rappel ${fd(x.q.followUpDate)}`:''} <a class="lnk" data-act="editq" data-id="${x.q.id}">modifier</a></div>${x.q.notes?`<div class="note">${esc(x.q.notes)}</div>`:''}</div>`
+     :`<div class="it i"><b>Facture ${x.i.no}</b> ${tag(x.i.status,x.i.status==='Paid'?'Payée':x.i.status==='Overdue'?'En retard':'Ouverte')}
+     <div class="d" style="color:var(--mut);font-size:12.5px">${fd(x.i.date)} · ${money(x.i.total)}${x.i.billedAs&&x.i.billedAs!==c.name?` · facturée à « ${esc(x.i.billedAs)} »`:''}</div></div>`).join('')||'<div class="empty">Aucun historique.</div>'}
+   </div></div></div>
+   <div><div class="card"><h3>Prochain contact</h3><p style="margin:6px 0">${rec||'—'}</p>
+     ${Object.keys(byYear).length?`<h3 style="margin-top:12px">Facturé par année</h3><dl class="kv">${Object.keys(byYear).sort().reverse().map(y=>`<dt>${y}</dt><dd>${money(byYear[y])}</dd>`).join('')}</dl>`:''}</div>
+    <div class="card" style="margin-top:14px"><h3>Contacts</h3>
+     ${c.contacts.map(x=>`<div class="row"><div class="main"><div class="t">${esc(x.name||x.email||'—')}</div><div class="d">${esc([x.role,x.name?x.email:'',x.phone].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<div class="empty">Aucun contact.</div>'}
+     ${c.aliases.length?`<p class="hint" style="margin-top:8px">Aussi facturé sous : ${esc(c.aliases.join(', '))}</p>`:''}</div>
+    ${c.notes?`<div class="card" style="margin-top:14px"><h3>Notes</h3><div class="note">${esc(c.notes)}</div></div>`:''}</div></div>`;
+}
+
+/* ====================== vue: factures ====================== */
+function vInvoices(){
+  const s=iSearch.toLowerCase();
+  const list=DB.invoices.filter(i=>(iFilter==='all'||(iFilter==='unpaid'?i.status!=='Paid':i.status===iFilter))&&(!s||(client(i.clientId).name+' '+i.billedAs+' '+i.no).toLowerCase().includes(s)))
+    .sort((a,b)=>b.date.localeCompare(a.date));
+  return `<h2>Factures (Tiny Invoice)</h2><p class="sub">Copie locale pour l'historique par client. Les factures restent créées dans Tiny Invoice. ${money(list.reduce((s,i)=>s+i.total,0))} affichés.</p>
+  <div class="bar"><input placeholder="Rechercher…" value="${esc(iSearch)}" data-set="iSearch"><select data-set="iFilter">
+  <option value="all">Toutes</option><option value="unpaid" ${iFilter==='unpaid'?'selected':''}>Impayées</option><option value="Paid" ${iFilter==='Paid'?'selected':''}>Payées</option></select>
+  <button data-act="importinv">Importer / mettre à jour (CSV)</button> <button data-act="newinv">+ Facture</button></div>
+  <table><tr><th>No</th><th>Client</th><th>Date</th><th class="num">Total</th><th>Statut</th></tr>
+  ${list.map(i=>{const c=client(i.clientId);return `<tr><td>${i.no}</td><td><a class="lnk" data-client="${c.id}">${esc(c.name)}</a>${i.billedAs!==c.name?`<div class="d" style="color:var(--mut);font-size:12.5px">${esc(i.billedAs)}</div>`:''}</td><td>${fd(i.date)}</td><td class="num">${money(i.total)}</td><td>${tag(i.status,i.status==='Paid'?'Payée':i.status==='Overdue'?'En retard':'Ouverte')}</td></tr>`}).join('')}</table>`;
+}
+
+/* ====================== vue: réglages ====================== */
+function vSettings(){
+  return `<h2>Réglages</h2><p class="sub">Les rappels se calculent avec ces valeurs.</p>
+  <div class="grid"><div class="card"><h3>Rappels</h3>
+   <label>Rappel après l'envoi d'une soumission (jours)</label><input type="number" min="1" value="${S().followUpDays}" data-setting="followUpDays">
+   <label>Nombre maximum de relances avant « sans suite »</label><input type="number" min="1" value="${S().maxFollowUps}" data-setting="maxFollowUps">
+   <label>Recontacter les clients X jours avant l'anniversaire de leur dernier événement</label><input type="number" min="0" value="${S().recontactLeadDays}" data-setting="recontactLeadDays">
+   <p class="hint" style="margin-top:8px">Ex. 60: un client facturé le 20 juin 2026 apparaît vers le 21 avril 2027.</p></div>
+  <div class="card"><h3>Sauvegarde automatique</h3>
+   <p class="hint">Chaque modification est enregistrée toute seule dans le dépôt privé <code>${REPO}</code> (un commit Git par sauvegarde, avec ton nom). Rien n'est gardé seulement dans le navigateur.</p>
+   <p>${saveState==='ok'?`✓ Dernier enregistrement : ${lastSavedAt?new Date(lastSavedAt).toLocaleString('fr-CA'):'aucune modification depuis l\'ouverture'}`:saveState==='wait'?'Enregistrement en cours…':`<span class="late">⚠ Non enregistré: ${esc(saveErr)}</span>`}</p>
+   <p><button class="pri" data-act="flush">Sauvegarder maintenant</button> <button data-act="export">Exporter une copie (.json)</button> <button data-act="import">Restaurer depuis une copie…</button></p></div>
+  <div class="card"><h3>Cet appareil</h3>
+   <p class="hint">Connecté en tant que <b>${esc(USER)}</b>. Le nom apparaît dans l'historique.</p>
+   <p><button data-act="rename">Changer mon nom</button> <button data-act="logout">Déconnecter cet appareil</button></p>
+   <p class="hint">« Déconnecter » efface le jeton de cet appareil seulement. Les données restent dans GitHub.</p></div></div>`;
+}
+
+/* ====================== modales ====================== */
+function openModal(html){ $('#modal').innerHTML=html; $('#mbg').classList.add('on'); }
+function closeModal(){ $('#mbg').classList.remove('on'); }
+function clientOptions(sel){ return DB.clients.slice().sort((a,b)=>a.name.localeCompare(b.name,'fr')).map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join(''); }
+function quoteForm(q,isNew){
+  openModal(`<h3>${isNew?'Nouvelle soumission':'Modifier la soumission'}</h3>
+  <label>Client</label><select id="f-client">${clientOptions(q.clientId)}</select>
+  <label>Objet</label><input id="f-title" value="${esc(q.title)}" placeholder="Ex. Camp de jour 2027, Noël, festival…">
+  <div class="two"><div><label>Date de l'événement</label><input type="date" id="f-ev" value="${q.eventDate||''}"></div><div><label>Fin (si plusieurs jours)</label><input type="date" id="f-ev2" value="${q.eventEnd||''}"></div></div>
+  <div class="two"><div><label>Montant (avant taxes)</label><input type="number" step="0.01" id="f-amt" value="${q.amount==null?'':q.amount}"></div>
+  <div><label>Statut</label><select id="f-status">${Object.entries(STATUS).map(([k,l])=>`<option value="${k}" ${k===q.status?'selected':''}>${l}</option>`).join('')}</select></div></div>
+  <div class="two"><div><label>Date d'envoi</label><input type="date" id="f-sent" value="${q.sentDate||''}"></div><div><label>Prochain rappel</label><input type="date" id="f-fu" value="${q.followUpDate||''}"></div></div>
+  <label>Activités / contenu</label><input id="f-act" value="${esc(q.activities)}" placeholder="Team Mario Bros, Arcade Géante, Mini-Arcade…">
+  <label>No de facture liée</label><input id="f-inv" value="${esc(q.invoiceNo)}" placeholder="INV…">
+  <label>Notes</label><textarea id="f-notes" rows="4">${esc(q.notes)}</textarea>
+  <div class="foot">${isNew?'':`<button class="ghost" data-act="delq" data-id="${q.id}">Supprimer</button>`}<button data-act="close">Annuler</button><button class="pri" data-act="saveq" data-id="${q.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
+}
+function newQuote(cid,extra){ return Object.assign({id:uid('q'),clientId:cid||DB.clients[0].id,title:'',status:'a_envoyer',eventDate:'',eventEnd:'',activities:'',amount:null,sentDate:'',followUpDate:'',followUps:0,invoiceNo:'',notes:'',source:'',created:today()},extra||{}); }
+function clientForm(c,isNew){
+  openModal(`<h3>${isNew?'Nouveau client':'Modifier la fiche'}</h3>
+  <label>Nom de l'organisation</label><input id="c-name" value="${esc(c.name)}">
+  <label>Catégorie</label><select id="c-cat">${Object.entries(CATS).map(([k,l])=>`<option value="${k}" ${k===c.category?'selected':''}>${l}</option>`).join('')}</select>
+  <label>Contacts (un par ligne : Nom | courriel | téléphone | rôle)</label>
+  <textarea id="c-contacts" rows="5">${esc(c.contacts.map(x=>[x.name,x.email,x.phone,x.role].join(' | ')).join('\n'))}</textarea>
+  <label>Notes</label><textarea id="c-notes" rows="5">${esc(c.notes)}</textarea>
+  <label><input type="checkbox" id="c-norec" style="width:auto" ${c.noRecontact?'checked':''}> Ne pas recontacter automatiquement</label>
+  <div class="foot"><button data-act="close">Annuler</button><button class="pri" data-act="savec" data-id="${c.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
+}
+function invForm(){
+  openModal(`<h3>Ajouter une facture</h3><label>Client</label><select id="i-client">${clientOptions()}</select>
+  <div class="two"><div><label>No</label><input id="i-no" placeholder="INV113"></div><div><label>Date</label><input type="date" id="i-date" value="${today()}"></div></div>
+  <div class="two"><div><label>Total (avec taxes)</label><input type="number" step="0.01" id="i-total"></div><div><label>Statut</label><select id="i-status"><option value="Open">Ouverte</option><option value="Paid">Payée</option><option value="Overdue">En retard</option></select></div></div>
+  <div class="foot"><button data-act="close">Annuler</button><button class="pri" data-act="saveinv">Ajouter</button></div>`);
+}
+function importInvoices(){
+  openModal(`<h3>Importer des factures (CSV)</h3><p class="hint">Colonnes: <code>no,client,date,total,status</code> (status: Paid, Open ou Overdue). Les numéros existants sont mis à jour; un nom inconnu crée un nouveau client. Colle le contenu ou choisis un fichier.</p>
+  <input type="file" id="i-file" accept=".csv,.txt"><label>Contenu</label><textarea id="i-csv" rows="8"></textarea>
+  <div class="foot"><button data-act="close">Annuler</button><button class="pri" data-act="doimport">Importer</button></div>`);
+  $('#i-file').onchange=e=>{const f=e.target.files[0];if(f){const r=new FileReader();r.onload=()=>$('#i-csv').value=r.result;r.readAsText(f,'utf-8');}};
+}
+function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];
+  if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=ch;}
+  else if(ch==='"')q=true;else if(ch===','){r.push(f);f='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(f);f='';if(r.some(x=>x!==''))rows.push(r);r=[];}else f+=ch;}
+  if(f!==''||r.length){r.push(f);rows.push(r);}return rows;}
+function findClientByName(name){const n=name.trim().toLowerCase();return DB.clients.find(c=>c.name.toLowerCase()===n||c.aliases.some(a=>a.toLowerCase()===n));}
+
+/* ====================== actions ====================== */
+const qById=id=>DB.quotes.find(q=>q.id===id);
+const A={
+  close:closeModal,
+  newq(){quoteForm(newQuote(),true);},
+  newfor(id){const c=client(id);const last=cInv(id)[0];const yr=last?(+last.date.slice(0,4)+1):new Date().getFullYear();
+    quoteForm(newQuote(id,{title:last?`Événement ${yr} (relance annuelle)`:'',status:last?'piste':'a_envoyer',followUpDate:last?addDays(today(),3):'',notes:last?`Dernier événement facturé: ${fd(last.date)} (${last.no}, ${money(last.total)}).`:''}),true);},
+  editq(id){quoteForm(qById(id),false);},
+  saveq(id,el){const isNew=el.dataset.new==='1';let q=isNew?newQuote():qById(id);
+    q.clientId=$('#f-client').value;q.title=$('#f-title').value.trim()||'(sans titre)';q.eventDate=$('#f-ev').value;q.eventEnd=$('#f-ev2').value;
+    q.amount=$('#f-amt').value===''?null:+$('#f-amt').value;const old=q.status;q.status=$('#f-status').value;q.sentDate=$('#f-sent').value;q.followUpDate=$('#f-fu').value;
+    q.activities=$('#f-act').value;q.invoiceNo=$('#f-inv').value.trim();q.notes=$('#f-notes').value;
+    if(q.status==='envoyee'){if(!q.sentDate)q.sentDate=today();if(!q.followUpDate)q.followUpDate=addDays(q.sentDate,+S().followUpDays);}
+    if(!OPEN.includes(q.status))q.followUpDate='';
+    if(isNew)DB.quotes.push(q);save();closeModal();render();toast('Soumission enregistrée');},
+  delq(id){if(confirm('Supprimer cette soumission ?')){DB.quotes=DB.quotes.filter(q=>q.id!==id);save();closeModal();render();}},
+  sent(id){const q=qById(id);q.status='envoyee';q.sentDate=today();q.followUps=0;q.followUpDate=addDays(today(),+S().followUpDays);save();render();toast(`Marquée envoyée — rappel le ${fd(q.followUpDate)}`);},
+  relance(id){const q=qById(id);q.followUps=(q.followUps||0)+1;q.followUpDate=addDays(today(),+S().followUpDays);
+    save();render();toast(q.followUps>=S().maxFollowUps?`Relance ${q.followUps} faite. Prochain rappel ${fd(q.followUpDate)} — pense à classer « sans suite » si toujours rien.`:`Relance notée — prochain rappel ${fd(q.followUpDate)}`);},
+  snooze(id){const q=qById(id);q.followUpDate=addDays(today(),3);save();render();toast('Reporté de 3 jours');},
+  accept(id){const q=qById(id);q.status='acceptee';q.followUpDate='';save();render();toast('Soumission acceptée 🎉');},
+  lost(id){const q=qById(id);q.status='sans_suite';q.followUpDate='';save();render();toast('Classée sans suite');},
+  billed(id){const n=prompt('Numéro de la facture (ex. INV113) :');if(n){qById(id).invoiceNo=n.trim();save();render();}},
+  paid(id,el){const i=DB.invoices.find(x=>x.no===el.dataset.no);i.status='Paid';save();render();toast(`${i.no} marquée payée`);},
+  snoozec(id){client(id).snoozeUntil=addDays(today(),30);save();render();toast('Reporté de 30 jours');},
+  norec(id){if(confirm('Ne plus proposer ce client pour le recontact annuel ?')){client(id).noRecontact=true;save();render();}},
+  newc(){clientForm({id:uid('c'),name:'',category:'manettes',contacts:[],aliases:[],notes:'',noRecontact:false},true);},
+  editc(id){clientForm(client(id),false);},
+  savec(id,el){const isNew=el.dataset.new==='1';let c=isNew?{id:uid('c'),aliases:[],snoozeUntil:''}:client(id);
+    c.name=$('#c-name').value.trim()||'(sans nom)';c.category=$('#c-cat').value;c.notes=$('#c-notes').value;c.noRecontact=$('#c-norec').checked;
+    c.contacts=$('#c-contacts').value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(p=>p.some(Boolean)).map(p=>({name:p[0]||'',email:p[1]||'',phone:p[2]||'',role:p[3]||'',source:''}));
+    if(isNew)DB.clients.push(c);save();closeModal();go('clients',c.id);toast('Fiche enregistrée');},
+  newinv(){invForm();},
+  saveinv(){const no=$('#i-no').value.trim();if(!no||!$('#i-total').value)return alert('No et total requis');
+    DB.invoices.push({no,clientId:$('#i-client').value,billedAs:client($('#i-client').value).name,date:$('#i-date').value,total:+$('#i-total').value,status:$('#i-status').value,sent:true});save();closeModal();render();},
+  importinv(){importInvoices();},
+  doimport(){const rows=parseCSV($('#i-csv').value);let add=0,upd=0,newc=0;
+    rows.forEach((r,i)=>{if(i===0&&/^no$/i.test(r[0]))return;if(r.length<4)return;const [no,name,date,total,status]=r;
+      let c=findClientByName(name);if(!c){c={id:uid('c'),name:name.trim(),category:'manettes',contacts:[],aliases:[],notes:'',noRecontact:false,snoozeUntil:''};DB.clients.push(c);newc++;}
+      const o=DB.invoices.find(x=>x.no===no.trim());const rec={no:no.trim(),clientId:c.id,billedAs:name.trim(),date:date.trim(),total:+total,status:(status||'Open').trim(),sent:true};
+      if(o){Object.assign(o,rec);upd++;}else{DB.invoices.push(rec);add++;}});
+    save();closeModal();render();toast(`${add} ajoutée(s), ${upd} mise(s) à jour, ${newc} nouveau(x) client(s)`);},
+  export(){const b=new Blob([JSON.stringify(DB,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);
+    a.download='mg-booking-copie-'+today()+'.json';a.click();toast('Copie téléchargée');},
+  import(){const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=()=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.clients||!d.invoices||!d.quotes)throw 0;
+    if(confirm('Remplacer toutes les données actuelles par cette copie ? (Les éléments retirés restent dans l\'historique.)')){DB=d;save();render();toast('Copie restaurée');}}catch(e){alert('Fichier invalide');}};r.readAsText(i.files[0]);};i.click();},
+  flush(){flush();toast('Sauvegarde lancée');},
+  histmore(){HISTMONTHS+=3;HIST=null;render();},
+  rename(){const n=prompt('Ton nom (utilisé dans l\'historique) :',USER);if(n&&n.trim()){USER=n.trim();localStorage.setItem(LSK.user,USER);render();}},
+  logout(){if(dirty&&!confirm('Des changements ne sont pas encore enregistrés. Déconnecter quand même ?'))return;TOKEN='';DB=null;localStorage.removeItem(LSK.token);loginErr='';render();},
+  async login(){
+    const n=$('#l-name').value.trim(),t=$('#l-token').value.trim();if(!n||!t){loginErr='Nom et jeton requis.';return render();}
+    USER=n;TOKEN=t;loginErr='';$('#app').innerHTML='<p class="sub" style="padding:30px">Connexion…</p>';
+    try{const r=await gh(`/repos/${REPO}`);if(r.status===401)throw new Error('Jeton refusé (invalide ou expiré).');if(r.status===404)throw new Error('Dépôt introuvable: le jeton doit donner accès à '+REPO+'.');if(!r.ok)throw await ghErr(r);
+      const j=await r.json();if(!j.private)throw new Error('Le dépôt de données doit être PRIVÉ. Connexion refusée par sécurité.');if(j.permissions&&!j.permissions.push)throw new Error('Le jeton doit avoir la permission Contents : Read and write.');
+      localStorage.setItem(LSK.user,USER);localStorage.setItem(LSK.token,TOKEN);await loadFromServer();flushHistory().catch(()=>{});render();setStatus('ok');
+    }catch(e){TOKEN='';DB=null;loginErr=e.message;render();}
+  },
+};
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]');if(g){go(g.dataset.go);return;}
+  const cl=e.target.closest('[data-client]');if(cl&&!e.target.closest('button')){go('clients',cl.dataset.client);return;}
+  const a=e.target.closest('[data-act]');if(a&&A[a.dataset.act]){e.preventDefault();CUR_ACT=a.dataset.act;A[a.dataset.act](a.dataset.id,a);}
+});
+document.addEventListener('change',e=>{
+  const setters={qFilter:v=>qFilter=v,cCat:v=>cCat=v,iFilter:v=>iFilter=v,hU:v=>hU=v};
+  const s=e.target.dataset.set;if(s&&setters[s]){setters[s](e.target.value);render();}
+  const st=e.target.dataset.setting;if(st){CUR_ACT='setting';S()[st]=+e.target.value;save();render();}
+});
+document.addEventListener('input',e=>{const s=e.target.dataset.set;if(s==='cSearch'||s==='iSearch'||s==='hQ'){const pos=e.target.selectionStart;if(s==='cSearch')cSearch=e.target.value;else if(s==='iSearch')iSearch=e.target.value;else hQ=e.target.value;render();const el=document.querySelector(`[data-set="${s}"]`);el.focus();el.setSelectionRange(pos,pos);}});
+$('#mbg').addEventListener('mousedown',e=>{if(e.target.id==='mbg')closeModal();});
+$('#btnNewQuote').onclick=()=>{if(DB)A.newq();};
+$('#btnUser').onclick=()=>{if(DB)A.rename();};
+$('#saveStatus').onclick=()=>{if(saveState==='err')flush();};
+async function init(){
+  {const [v,id]=location.hash.slice(1).split('/');if(v){view=v;clientId=id||null;}}
+  if(!TOKEN||!USER){render();return;}
+  render();
+  try{await loadFromServer();flushHistory().catch(()=>{});setStatus('ok');}
+  catch(e){TOKEN&&(loginErr=/401/.test(e.message)?'Jeton refusé ou expiré. Reconnecte-toi.':'Impossible de charger les données: '+e.message);DB=null;}
+  render();
+}
+init();
+</script>
+</body>
+</html>
