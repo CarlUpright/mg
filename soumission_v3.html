@@ -440,7 +440,9 @@ const SETTINGS_DEFAULT = {
 const SETTINGS = { ...SETTINGS_DEFAULT };
 // Google Maps : clé API + adresse de départ. Source : maps-config.js (non versionné) ; sinon RÉGLAGES (localStorage)
 const MAPS_FILE = (typeof MAPS_CONFIG !== 'undefined' && MAPS_CONFIG) || {};
-const MAPS = { key: MAPS_FILE.key || '', home: MAPS_FILE.home || '' };
+// Clé restreinte au site (manettesgeantes.ca) + à l'API Routes : OK d'être dans la page publique.
+const MAPS_SITE_KEY = 'AIzaSyAnJWKpeJ6peNNY3UHfnEQIUr7Q1Sub4GU';
+const MAPS = { key: MAPS_FILE.key || MAPS_SITE_KEY, home: MAPS_FILE.home || '' };
 // Doublons hérités de V2 (heures supp. ; 2 nuits = 1 nuit × quantité) : retirés en V3
 const LEGACY_DUPES = ["Heure d'animation supplémentaire", "Prolongation (1h)", "Frais d'hébergement (2 nuits)"];
 LEGACY_DUPES.forEach(k => delete ITEM_PRICES[k]);
