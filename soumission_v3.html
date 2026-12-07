@@ -438,11 +438,11 @@ const SETTINGS_DEFAULT = {
     montageAvant: 7       // avertissement si montage avant (h)
 };
 const SETTINGS = { ...SETTINGS_DEFAULT };
-// Google Maps : clé API + adresse de départ. Source : maps-config.js (non versionné) ; sinon RÉGLAGES (localStorage)
+// Google Maps : clé API + adresse de départ (constantes ci-dessous ; maps-config.js, non versionné, a priorité)
 const MAPS_FILE = (typeof MAPS_CONFIG !== 'undefined' && MAPS_CONFIG) || {};
 // Clé restreinte au site (manettesgeantes.ca) + à l'API Routes : OK d'être dans la page publique.
 const MAPS_SITE_KEY = 'AIzaSyAnJWKpeJ6peNNY3UHfnEQIUr7Q1Sub4GU';
-const MAPS_SITE_HOME = 'rue Lamontagne, Thetford Mines, QC, Canada';   // adresse de départ par défaut (modifiable dans RÉGLAGES)
+const MAPS_SITE_HOME = 'rue Lamontagne, Thetford Mines, QC, Canada';   // adresse de départ par défaut (modifiable ici ou dans maps-config.js)
 const MAPS = { key: MAPS_FILE.key || MAPS_SITE_KEY, home: MAPS_FILE.home || MAPS_SITE_HOME };
 // Doublons hérités de V2 (heures supp. ; 2 nuits = 1 nuit × quantité) : retirés en V3
 const LEGACY_DUPES = ["Heure d'animation supplémentaire", "Prolongation (1h)", "Frais d'hébergement (2 nuits)"];
@@ -462,11 +462,10 @@ function loadSettings() {
         if (d.travel) Object.assign(TRAVEL_RATE, d.travel);
         if (d.times)  replaceObj(ITEM_TIMES, d.times);
         if (d.params) Object.assign(SETTINGS, d.params);
-        if (d.maps) { if (d.maps.key) MAPS.key = d.maps.key; if (d.maps.home) MAPS.home = d.maps.home; }
     } catch (e) { console.warn('Réglages illisibles', e); }
 }
 function saveSettings() {
-    localStorage.setItem(LS_KEY, JSON.stringify({ prices: ITEM_PRICES, travel: TRAVEL_RATE, times: ITEM_TIMES, params: SETTINGS, maps: MAPS }));
+    localStorage.setItem(LS_KEY, JSON.stringify({ prices: ITEM_PRICES, travel: TRAVEL_RATE, times: ITEM_TIMES, params: SETTINGS }));
 }
 function rebuildDatalist() {
     const dl = $('item-list');
@@ -591,24 +590,6 @@ function renderSettings() {
     PARAM_DEFS.forEach(([key, label, unit, step]) => {
         row(sr, label, numInput(SETTINGS[key], step, v => { SETTINGS[key] = v; }), unit);
     });
-
-    // Google Maps
-    const sg = section('GOOGLE MAPS (calcul des distances)');
-    const mapsRow = (label, type, placeholder, field) => {
-        const inp = document.createElement('input');
-        inp.type = type; inp.className = 'set-inp set-name'; inp.placeholder = placeholder; inp.value = MAPS[field];
-        inp.autocomplete = 'off';
-        inp.addEventListener('input', () => { MAPS[field] = inp.value.trim(); saveSettings(); });
-        const r = document.createElement('div'); r.className = 'set-row';
-        const l = document.createElement('span'); l.className = 'set-lbl'; l.style.flex = '0 0 150px'; l.textContent = label;
-        r.append(l, inp); sg.appendChild(r);
-    };
-    mapsRow('Adresse de départ', 'text', 'ex: 123 rue Exemple, Ville, QC', 'home');
-    mapsRow('Clé API Google', 'password', 'AIza…  (Routes API activée)', 'key');
-    const gn = document.createElement('div');
-    gn.className = 'set-note';
-    gn.textContent = (MAPS_FILE.key ? "Clé et adresse chargées depuis maps-config.js. " : "Astuce : mets-les dans maps-config.js (non publié sur GitHub) pour ne plus les retaper. ") + "Utilise l'API Routes (traversiers évités). La clé n'est envoyée qu'à Google.";
-    sg.appendChild(gn);
 
     // Actions
     const sa = section('ACTIONS');
@@ -2422,8 +2403,8 @@ async function routeKm(origin, destination) {
 async function calcQuickKm() {
     const st = $('q-calc-status');
     const say = (t, bad) => { st.textContent = t; st.style.color = bad ? '#ff6b6b' : 'var(--green)'; };
-    if (!MAPS.key)  return say('Entre ta clé Google dans RÉGLAGES', true);
-    if (!MAPS.home) return say('Entre ton adresse de départ dans RÉGLAGES', true);
+    if (!MAPS.key)  return say('Clé Google manquante (voir MAPS_SITE_KEY dans la page)', true);
+    if (!MAPS.home) return say('Adresse de départ manquante (voir MAPS_SITE_HOME dans la page)', true);
     const stops = [$('q-addr').value.trim(), ...quickDates.map(d => (d.addr || '').trim())];
     const miss = stops.findIndex(a => !a);
     if (miss >= 0) return say(`Il manque l'adresse de la date ${miss + 1}`, true);
