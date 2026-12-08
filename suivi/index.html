@@ -8,6 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <title>mG Booking — Suivi des soumissions et clients</title>
 <style>
 :root{--red:#E30613;--ink:#1d1d1f;--mut:#6b6f76;--line:#e3e5e8;--bg:#f5f6f8;--card:#fff;--ok:#1a7f4b;--warn:#b86e00;--bad:#c4121f;--blue:#2457c5}
@@ -58,6 +60,7 @@ tr.click:hover{background:#fafbfc;cursor:pointer}
 .bar{display:flex;gap:10px;margin:0 0 14px;flex-wrap:wrap;align-items:center}
 input,select,textarea{font:inherit;font-size:14px;border:1px solid #cfd3d8;border-radius:6px;padding:7px 9px;background:#fff;width:100%}
 .bar input,.bar select{width:auto;min-width:200px}
+.bar input[type=checkbox]{min-width:0;width:auto}
 label{display:block;font-size:12px;font-weight:700;color:var(--mut);margin:10px 0 3px;text-transform:uppercase;letter-spacing:.3px}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:20}
 .modal-bg.on{display:flex}
@@ -85,6 +88,23 @@ a.lnk{color:var(--blue);cursor:pointer}
 .login code{background:#eef0f3;padding:1px 5px;border-radius:4px;font-size:12.5px}
 .err-msg{color:var(--bad);font-weight:600;margin:8px 0}
 .hist td{font-size:13px}.hist .fld{color:#444}.hist .old{color:#8a2a30;text-decoration:line-through}.hist .new{color:var(--ok)}
+#map{height:min(62vh,600px);border:1px solid var(--line);border-radius:10px;margin-bottom:10px;z-index:1}
+.tk{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}
+.tk:first-of-type{border-top:0}.tk .main{flex:1;min-width:0}.tk.done .t{text-decoration:line-through;color:var(--mut)}
+.t-haute{background:#fde0e1;color:var(--bad)}.t-normale{background:#eef0f3;color:#555}.t-basse{background:#eef0f3;color:#8a8f96}
+.t-todo{background:#e0ebff;color:var(--blue)}.t-done{background:#dff3e6;color:var(--ok)}
+.doc{background:#fff;color:#111;padding:6px 4px;font-size:13.5px}
+.doc .dh{display:flex;justify-content:space-between;gap:20px;border-bottom:3px solid var(--red);padding-bottom:10px;margin-bottom:12px}
+.doc .dh h4{margin:0;font-size:22px;letter-spacing:1px}.doc table{border:0;border-radius:0}.doc th{cursor:default;background:#f3f4f6}
+.doc td,.doc th{padding:5px 8px;font-size:13px}.doc .tot{margin-left:auto;width:290px;margin-top:10px}.doc .tot div{display:flex;justify-content:space-between;padding:3px 0}
+.doc .tot .big{font-weight:800;font-size:15px;border-top:2px solid #111;margin-top:4px;padding-top:6px}
+.doc .nt{white-space:pre-wrap;margin-top:12px;font-size:13px}.doc .pay{white-space:pre-wrap;margin-top:12px;font-size:12.5px;color:#333;border-top:1px dashed #bbb;padding-top:8px}
+@media print{
+  body *{visibility:hidden}
+  #docprint,#docprint *{visibility:visible}
+  #docprint{position:absolute;left:0;top:0;width:100%}
+  header,.toast{display:none}
+}
 @media(max-width:760px){
   header{flex-wrap:wrap;gap:4px 10px;padding:0 10px}
   header h1{padding:10px 0}
@@ -116,7 +136,9 @@ a.lnk{color:var(--blue);cursor:pointer}
 // Chaque sauvegarde = un commit (auteur = la personne) + une ligne dans history/AAAA-MM.jsonl.
 const REPO='CarlUpright/mg-booking-data', GH='https://api.github.com';
 const LSK={user:'mgbooking.user',token:'mgbooking.token',pend:'mgbooking.pendingHistory'};
-const COLS={clients:{key:'id',type:'client'},quotes:{key:'id',type:'soumission'},invoices:{key:'no',type:'facture'}};
+const COLS={clients:{key:'id',type:'client'},quotes:{key:'id',type:'soumission'},invoices:{key:'no',type:'facture'},tasks:{key:'id',type:'tâche'}};
+function normDB(db){db.tasks=db.tasks||[];db.clients=db.clients||[];db.quotes=db.quotes||[];db.invoices=db.invoices||[];db.settings=db.settings||{};db.settings.company=db.settings.company||{};
+  db.clients.forEach(c=>{c.locations=c.locations||[];c.contacts=c.contacts||[];c.aliases=c.aliases||[];});return db;}
 let DB=null, SHA=null, ETAG=null, SERVER=null, USER=localStorage.getItem(LSK.user)||'', TOKEN=localStorage.getItem(LSK.token)||'';
 let dirty=0, saving=false, saveTimer=null, retryTimer=null, labels=[], CUR_ACT='', lastSavedAt='', saveState='ok', saveErr='', HIST=null, HISTMONTHS=2, loginErr='';
 
@@ -162,6 +184,7 @@ const hasChanges=ch=>ch.settings||Object.keys(COLS).some(c=>ch[c].up.length||ch[
 const trunc=v=>{let s=typeof v==='string'?v:JSON.stringify(v);if(s===undefined)s='';return s.length>240?s.slice(0,240)+'…':s;};
 function entLabel(db,c,e){
   if(c==='clients')return e.name;
+  if(c==='tasks')return e.title;
   const cl=(db.clients||[]).find(x=>x.id===e.clientId);const cn=cl?cl.name:'?';
   return c==='quotes'?`${e.title} — ${cn}`:`${e.no} — ${cn}`;
 }
@@ -201,7 +224,7 @@ async function flushHistory(){
 async function loadFromServer(){
   const f=await ghGetFile('db.json');
   if(f.missing)throw new Error("db.json introuvable dans le dépôt de données.");
-  DB=JSON.parse(f.text);SHA=f.sha;ETAG=f.etag;SERVER=snap(DB);
+  DB=normDB(JSON.parse(f.text));SHA=f.sha;ETAG=f.etag;SERVER=snap(DB);
 }
 function save(label){
   const l=label||ACTION_LABELS[CUR_ACT]||'Modification';if(!labels.includes(l))labels.push(l);
@@ -226,7 +249,7 @@ async function flush(){
     }
     if(!res)throw new Error('Conflit non résolu');
     setPendingHist(pendingHist().concat(res.entries));
-    if(dirty===startDirty){DB=res.merged;labels=[];dirty=0;}
+    if(dirty===startDirty){DB=normDB(res.merged);labels=[];dirty=0;}
     SERVER=snap(res.merged);ETAG=null;
     lastSavedAt=new Date().toISOString();saveErr='';
     try{await flushHistory();}catch(e){/* le journal sera renvoyé au prochain essai */}
@@ -240,9 +263,9 @@ function reconstructServer(){ // reconstruit l'état serveur connu à partir de 
   const o={settings:JSON.parse(SERVER.settings)};for(const c in COLS)o[c]=Object.values(SERVER[c]).map(s=>JSON.parse(s));return o;
 }
 async function poll(){
-  if(saving||dirty||!TOKEN||modalOpen())return;
+  if(saving||dirty||geoBusy||!TOKEN||modalOpen())return;
   try{const f=await ghGetFile('db.json',ETAG);if(f.notModified||f.missing)return;
-    if(f.sha!==SHA){DB=JSON.parse(f.text);SHA=f.sha;SERVER=snap(DB);render();toast('Données mises à jour (modifiées ailleurs)');}ETAG=f.etag;
+    if(f.sha!==SHA){DB=normDB(JSON.parse(f.text));SHA=f.sha;SERVER=snap(DB);render();toast('Données mises à jour (modifiées ailleurs)');}ETAG=f.etag;
   }catch(e){}
 }
 const modalOpen=()=>document.querySelector('#mbg')&&document.querySelector('#mbg').classList.contains('on');
@@ -256,7 +279,11 @@ setInterval(poll,30000);
 
 const ACTION_LABELS={sent:'Soumission marquée envoyée',relance:'Relance notée',snooze:'Rappel reporté de 3 jours',accept:'Soumission acceptée',lost:'Soumission classée sans suite',
   billed:'Facture liée à la soumission',paid:'Facture marquée payée',snoozec:'Recontact reporté de 30 jours',norec:'Client exclu du recontact annuel',saveq:'Soumission enregistrée',
-  delq:'Soumission supprimée',savec:'Fiche client enregistrée',saveinv:'Facture ajoutée',doimport:'Import de factures',import:"Restauration d'une sauvegarde",setting:'Réglage modifié'};
+  delq:'Soumission supprimée',savec:'Fiche client enregistrée',saveinv:'Facture ajoutée',doimport:'Import de factures',import:"Restauration d'une sauvegarde",setting:'Réglage modifié',
+  savelead:'Nouveau lead',savetask:'Tâche enregistrée',deltask:'Tâche supprimée',tdone:'Tâche terminée',treopen:'Tâche rouverte',geocode:'Adresses placées sur la carte',company:'Informations de l\'entreprise modifiées'};
+const TASK_CATS={reparation:'Réparation / matériel',achat:'Achat / commande',admin:'Administration',compta:'Comptabilité',ventes:'Ventes / soumissions',marketing:'Marketing',autre:'Autre'};
+const PRIO={haute:'Haute',normale:'Normale',basse:'Basse'};
+const SOURCES=['Facebook / Messenger','Courriel','Téléphone','Site web (forfaits)','Référence','En personne','Autre'];
 const S=()=>DB.settings;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -299,7 +326,7 @@ function recontact(){
     if(c.category!=='manettes'||c.noRecontact) continue;
     if(c.snoozeUntil&&c.snoozeUntil>t) continue;
     const inv=cInv(c.id); if(!inv.length) continue;
-    const last=inv[0].date;
+    const last=lastEvent(c.id);                              // date du dernier événement (ou de la facture à défaut)
     if(diffDays(t,last)>730) continue;                       // plus de 2 ans: considéré inactif
     const qs=cQuotes(c.id);
     if(qs.some(q=>OPEN.includes(q.status)||(q.status==='acceptee'&&q.eventDate>=t))) continue; // déjà en cours
@@ -308,21 +335,34 @@ function recontact(){
   }
   return out.sort((a,b)=>a.due.localeCompare(b.due));
 }
-const summary=c=>{const inv=cInv(c.id);return{n:inv.length,total:inv.reduce((s,i)=>s+i.total,0),last:inv[0]?inv[0].date:''};};
+const lastEvent=cid=>cInv(cid).map(i=>i.eventDate||i.date).sort().pop()||'';
+const summary=c=>{const inv=cInv(c.id);return{n:inv.length,total:inv.reduce((s,i)=>s+i.total,0),last:inv[0]?inv[0].date:'',event:lastEvent(c.id)};};
+const leads=()=>DB.quotes.filter(q=>q.status==='piste'||q.status==='a_envoyer').sort((a,b)=>(a.eventDate||'9999').localeCompare(b.eventDate||'9999'));
+const contactsOnly=()=>DB.clients.filter(c=>c.category==='manettes'&&!cInv(c.id).length&&!cQuotes(c.id).length);
+const openTasks=()=>DB.tasks.filter(t=>t.status!=='done');
+const PR={haute:0,normale:1,basse:2};
+const sortTasks=a=>a.slice().sort((x,y)=>(x.status==='done')-(y.status==='done')||(x.due||'9999').localeCompare(y.due||'9999')||PR[x.priority]-PR[y.priority]);
+function tasksDue(){const t=today();return sortTasks(openTasks().filter(x=>(x.due&&x.due<=addDays(t,7))||x.priority==='haute'));}
+const cityOf=c=>[...new Set(c.locations.map(l=>l.city).filter(Boolean))];
+const hav=(a,b,c,d)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+const kmHome=l=>{const h=S().home;return l.lat==null||!h?null:hav(h.lat,h.lng,l.lat,l.lng);};
 
 /* ====================== navigation ====================== */
-const TABS=[['today','Aujourd\'hui'],['quotes','Soumissions'],['clients','Clients'],['invoices','Factures'],['history','Historique'],['settings','Réglages']];
+const TABS=[['today','Aujourd\'hui'],['leads','Leads'],['quotes','Soumissions'],['clients','Clients'],['invoices','Factures'],['tasks','À faire'],['history','Historique'],['settings','Réglages']];
 let view='today', clientId=null, qFilter='open', cSearch='', cCat='manettes', iFilter='all', iSearch='';
+let cMode='list', cCity='', cRadius='', cNoAddr=false, tState='open', tCat='', MAP=null, geoBusy=false, geoMsg='';
 function go(v,id){view=v;clientId=id||null;location.hash=id?`${v}/${id}`:v;render();window.scrollTo(0,0);}
 window.addEventListener('hashchange',()=>{const [v,id]=location.hash.slice(1).split('/');if(v&&v!==view+(clientId?'':'')||id!==clientId){view=v||'today';clientId=id||null;render();}});
 function renderNav(){
-  const n={today:followUps().filter(q=>q.followUpDate<=today()).length+toSend().length+toBill().length+recontact().length};
+  const n={today:followUps().filter(q=>q.followUpDate<=today()).length+toSend().length+toBill().length+recontact().length+tasksDue().length,leads:leads().length,tasks:openTasks().filter(x=>x.due&&x.due<=today()).length};
   $('#nav').innerHTML=TABS.map(([k,l])=>`<a data-go="${k}" class="${view===k?'on':''}">${l}${n[k]?`<span class="n">${n[k]}</span>`:''}</a>`).join('');
 }
 function render(){
   if(!DB){ $('#nav').innerHTML=''; $('#app').innerHTML=(TOKEN&&USER)?`<p class="sub" style="padding:30px">${loginErr?`<span class="err-msg">${esc(loginErr)}</span><br>`:'Chargement des données…'}${loginErr?'<br><button data-act="logout">Se reconnecter</button>':''}</p>`:vLogin(); return; }
-  renderNav(); const f={today:vToday,quotes:vQuotes,clients:vClients,invoices:vInvoices,history:vHistory,settings:vSettings}[view]||vToday; $('#app').innerHTML=f();
+  if(MAP){try{MAP.remove();}catch(e){}MAP=null;}
+  renderNav(); const f={today:vToday,leads:vLeads,quotes:vQuotes,clients:vClients,invoices:vInvoices,tasks:vTasks,history:vHistory,settings:vSettings}[view]||vToday; $('#app').innerHTML=f();
   $('#btnUser').textContent='👤 '+(USER||'?');
+  if(view==='clients'&&!clientId&&cMode==='map')drawMap();
 }
 function vLogin(){
   return `<div class="card login"><h2>Connexion</h2><p class="sub">Les données sont dans un dépôt GitHub privé. Cet appareil a besoin d'un jeton d'accès (une seule fois).</p>
@@ -374,7 +414,7 @@ function qRow(q,acts){
 }
 function vToday(){
   const t=today(), fu=followUps(), due=fu.filter(q=>q.followUpDate<=addDays(t,7)), later=fu.length-due.length;
-  const ts=toSend(), tb=toBill(), up=unpaid(), rc=recontact();
+  const ts=toSend(), tb=toBill(), up=unpaid(), rc=recontact(), tk=tasksDue();
   const lateN=due.filter(q=>q.followUpDate<t).length;
   return `<h2>Aujourd'hui — ${fd(t)}</h2><p class="sub">Ce qu'il ne faut pas oublier.</p>
   <div class="grid">
@@ -391,8 +431,13 @@ function vToday(){
    <div class="card"><h3>À recontacter pour l'an prochain <span class="cnt ${rc.length?'red':''}">${rc.length}</span></h3>
     <p class="hint">Clients ManettesGÉANTES dont le dernier événement remonte à ~1 an (rappel ${S().recontactLeadDays} j avant l'anniversaire), sans soumission en cours.</p>
     ${rc.length?rc.map(({c,last,due})=>`<div class="row"><div class="main"><div class="t"><a data-client="${c.id}">${esc(c.name)}</a></div>
-      <div class="d">Dernière facture ${fd(last)} · ${summary(c).n} facture(s) · ${money(summary(c).total)} · ${due<t?`<span class="late">à recontacter depuis ${-diffDays(due,t)} j</span>`:`à recontacter ${relDay(due)}`}</div></div>
+      <div class="d">Dernier événement ${fd(last)} · ${summary(c).n} facture(s) · ${money(summary(c).total)} · ${due<t?`<span class="late">à recontacter depuis ${-diffDays(due,t)} j</span>`:`à recontacter ${relDay(due)}`}</div></div>
       <div class="acts"><button class="pri" data-act="newfor" data-id="${c.id}">Piste ${(+last.slice(0,4)+1)}</button><button data-act="snoozec" data-id="${c.id}">+30 j</button><button class="ghost" data-act="norec" data-id="${c.id}">Jamais</button></div></div>`).join(''):'<div class="empty">Personne à relancer pour le moment.</div>'}
+   </div>
+   <div class="card"><h3>À faire (de mon côté) <span class="cnt ${tk.length?'red':''}">${tk.length}</span></h3>
+    <p class="hint">Tâches en retard, à échéance cette semaine ou de priorité haute. <a class="lnk" data-go="tasks">Voir toutes</a></p>
+    ${tk.length?tk.slice(0,8).map(x=>`<div class="tk"><div class="main"><div class="t">${esc(x.title)}</div><div class="d"><span class="tag t-${x.priority}">${PRIO[x.priority]}</span> ${esc(TASK_CATS[x.category]||x.category)}${x.due?` · ${relDay(x.due)}`:''}</div></div>
+      <div class="acts"><button class="pri" data-act="tdone" data-id="${x.id}">Fait ✓</button></div></div>`).join(''):'<div class="empty">Rien d\'urgent.</div>'}
    </div>
    <div class="card"><h3>À facturer <span class="cnt ${tb.length?'red':''}">${tb.length}</span></h3>
     <p class="hint">Soumissions acceptées dont l'événement est passé et sans numéro de facture.</p>
@@ -422,43 +467,91 @@ function vQuotes(){
 }
 
 /* ====================== vue: clients ====================== */
+function clientFilter(){
+  const q=cSearch.toLowerCase();
+  return DB.clients.filter(c=>{
+    if(!(cCat==='all'||c.category===cCat))return false;
+    const addr=c.locations.map(l=>l.text||'').join(' ');
+    if(q&&![c.name,...c.aliases,c.notes,addr,...c.contacts.flatMap(x=>[x.name,x.email,x.phone])].join(' ').toLowerCase().includes(q))return false;
+    if(cNoAddr&&c.locations.length)return false;
+    if(cCity&&!c.locations.some(l=>l.city===cCity))return false;
+    if(cRadius&&!c.locations.some(l=>{const k=kmHome(l);return k!=null&&k<=+cRadius;}))return false;
+    return true;});
+}
 function vClients(){
   if(clientId) return vClient(client(clientId));
-  const s=cSearch.toLowerCase();
-  const list=DB.clients.filter(c=>(cCat==='all'||c.category===cCat)&&(!s||[c.name,...c.aliases,c.notes,...c.contacts.flatMap(x=>[x.name,x.email,x.phone])].join(' ').toLowerCase().includes(s)))
-    .map(c=>({c,s:summary(c)})).sort((a,b)=>(b.s.last||'').localeCompare(a.s.last||''));
-  return `<h2>Clients</h2><p class="sub">${DB.clients.length} fiches. Regroupe les noms de facturation d'une même organisation.</p>
-  <div class="bar"><input placeholder="Rechercher (nom, courriel, note…)" value="${esc(cSearch)}" data-set="cSearch">
-  <select data-set="cCat"><option value="manettes" ${cCat==='manettes'?'selected':''}>ManettesGÉANTES</option><option value="musique" ${cCat==='musique'?'selected':''}>Musique</option><option value="a_classer" ${cCat==='a_classer'?'selected':''}>À classer</option><option value="all" ${cCat==='all'?'selected':''}>Tous</option></select>
-  <button class="pri" data-act="newc">+ Client</button></div>
-  <table><tr><th>Client</th><th>Catégorie</th><th class="num">Factures</th><th class="num">Total</th><th>Dernière facture</th><th>Soumissions</th></tr>
+  const fl=clientFilter(), list=fl.map(c=>({c,s:summary(c)})).sort((a,b)=>(b.s.event||'').localeCompare(a.s.event||''));
+  const cities=[...new Set(DB.clients.flatMap(c=>c.locations.map(l=>l.city)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
+  const locs=DB.clients.flatMap(c=>c.locations), unplaced=locs.filter(l=>l.lat==null&&!l.geoFail).length, failed=locs.filter(l=>l.lat==null&&l.geoFail).length;
+  const hl=S().home&&S().home.label||'la maison';
+  const opt=(v,l,cur)=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${l}</option>`;
+  return `<h2>Clients</h2><p class="sub">${fl.length} sur ${DB.clients.length} fiches. Filtre par ville, par distance ou par adresse, et vois-les sur la carte.</p>
+  <div class="bar"><input placeholder="Rechercher (nom, courriel, adresse, note…)" value="${esc(cSearch)}" data-set="cSearch">
+  <select data-set="cCat">${opt('manettes','ManettesGÉANTES',cCat)}${opt('musique','Musique',cCat)}${opt('a_classer','À classer',cCat)}${opt('all','Tous',cCat)}</select>
+  <select data-set="cCity"><option value="">Toutes les villes</option>${cities.map(v=>opt(v,esc(v),cCity)).join('')}</select>
+  <select data-set="cRadius">${opt('','Toute distance',cRadius)}${[50,100,200,400].map(k=>opt(k,`≤ ${k} km de ${esc(hl)}`,cRadius)).join('')}</select>
+  <label style="margin:0;display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px"><input type="checkbox" style="width:auto" data-set="cNoAddr" ${cNoAddr?'checked':''}> Sans adresse</label>
+  <span style="flex:1"></span>
+  <button data-act="cmode" data-id="list" class="${cMode==='list'?'pri':''}">Liste</button><button data-act="cmode" data-id="map" class="${cMode==='map'?'pri':''}">Carte</button>
+  <button data-act="newc">+ Client</button></div>
+  ${cMode==='map'?`<div id="map"></div><p class="hint">${unplaced?`<b>${unplaced}</b> adresse(s) pas encore placée(s) sur la carte. <button class="pri" data-act="geocode" ${geoBusy?'disabled':''}>Placer sur la carte</button> <span class="d">(chaque adresse est envoyée une seule fois à OpenStreetMap)</span>`:'Toutes les adresses connues sont placées.'}
+   ${failed?` · <b>${failed}</b> introuvable(s): corrige-les dans la fiche du client.`:''} <span id="geoMsg">${esc(geoMsg)}</span></p>`:
+  `<table><tr><th>Client</th><th>Catégorie</th><th>Ville</th><th class="num">Factures</th><th class="num">Total</th><th>Dernier événement</th><th>Soumissions</th></tr>
   ${list.map(({c,s})=>{const oq=cQuotes(c.id).filter(q=>OPEN.includes(q.status)).length;return `<tr class="click" data-client="${c.id}"><td><b>${esc(c.name)}</b>${c.contacts[0]?`<div class="d" style="color:var(--mut);font-size:12.5px">${esc(c.contacts[0].name||c.contacts[0].email)}</div>`:''}</td>
-   <td>${tag(c.category,CATS[c.category])}</td><td class="num">${s.n}</td><td class="num">${s.n?money(s.total):'—'}</td><td>${fd(s.last)}</td><td>${oq?tag('envoyee',oq+' en cours'):'—'}</td></tr>`}).join('')}</table>`;
+   <td>${tag(c.category,CATS[c.category])}</td><td>${cityOf(c).length?esc(cityOf(c).join(', ')):'<span class="d" style="color:var(--mut)">sans adresse</span>'}</td><td class="num">${s.n}</td><td class="num">${s.n?money(s.total):'—'}</td><td>${fd(s.event||s.last)}</td><td>${oq?tag('envoyee',oq+' en cours'):'—'}</td></tr>`}).join('')}</table>`}`;
+}
+const nom=async q=>{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ca&accept-language=fr&q='+encodeURIComponent(q));if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();return j[0]||null;};
+const setGeoMsg=m=>{geoMsg=m;const e=document.getElementById('geoMsg');if(e)e.textContent=m;};
+async function geocodeAll(){
+  if(geoBusy)return;geoBusy=true;
+  const todo=[];DB.clients.forEach(c=>c.locations.forEach(l=>{if(l.lat==null&&!l.geoFail)todo.push(l);}));
+  let ok=0,fail=0,stop=false;
+  for(let i=0;i<todo.length;i++){const l=todo[i];setGeoMsg(`Placement ${i+1}/${todo.length}…`);
+    try{let r=await nom(l.text),approx=false;if(!r){r=await nom(`${l.city}, ${l.province||'QC'}, Canada`);approx=true;}
+      if(r){l.lat=+r.lat;l.lng=+r.lon;l.approx=approx;delete l.geoFail;ok++;}else{l.geoFail=true;fail++;}}
+    catch(e){setGeoMsg('Service de cartes indisponible ('+e.message+'). Réessaie plus tard.');stop=true;break;}
+    await new Promise(r=>setTimeout(r,1150));}
+  geoBusy=false;if(!stop)setGeoMsg(`${ok} placée(s), ${fail} introuvable(s).`);
+  if(ok||fail){CUR_ACT='geocode';save();}render();
+}
+function drawMap(){
+  const el=document.getElementById('map');if(!el)return;
+  if(!window.L){el.innerHTML='<p class="sub" style="padding:20px">La carte n\'a pas pu se charger (bibliothèque indisponible, vérifie la connexion).</p>';return;}
+  const h=S().home||{lat:46.09,lng:-71.3};
+  MAP=L.map(el).setView([h.lat,h.lng],7);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© les contributeurs d\'<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(MAP);
+  const pts=[];
+  clientFilter().forEach(c=>{const sm=summary(c);c.locations.forEach(l=>{if(l.lat==null)return;
+    L.marker([l.lat,l.lng]).addTo(MAP).bindPopup(`<b>${esc(c.name)}</b>${l.label&&l.label!==c.name?`<br>${esc(l.label)}`:''}<br>${esc([l.street,l.city].filter(Boolean).join(', '))}${l.approx?' <i>(position approximative)</i>':''}<br>${sm.n} facture(s)${sm.event?` · dernier événement ${fd(sm.event)}`:''}<br><a href="#clients/${esc(c.id)}">Ouvrir la fiche</a>`);
+    pts.push([l.lat,l.lng]);});});
+  if(h.lat)L.circleMarker([h.lat,h.lng],{radius:7,color:'#E30613',fillColor:'#E30613',fillOpacity:.9}).addTo(MAP).bindTooltip(h.label||'Maison');
+  if(pts.length)MAP.fitBounds(pts,{padding:[30,30],maxZoom:10});
 }
 function vClient(c){
   if(!c) return '<p>Client introuvable.</p>';
   const inv=cInv(c.id), qs=cQuotes(c.id), s=summary(c), t=today();
   const items=[...qs.map(q=>({d:q.sentDate||q.created||q.eventDate||'',k:'q',q})),...inv.map(i=>({d:i.date,k:'i',i}))].sort((a,b)=>b.d.localeCompare(a.d));
   const byYear={}; inv.forEach(i=>{byYear[i.date.slice(0,4)]=(byYear[i.date.slice(0,4)]||0)+i.total;});
-  let rec=''; if(c.category==='manettes'&&inv.length){const due=addDays(addYears(inv[0].date,1),-S().recontactLeadDays);
+  let rec=''; if(c.category==='manettes'&&inv.length){const due=addDays(addYears(lastEvent(c.id),1),-S().recontactLeadDays);
     rec=c.noRecontact?'<span class="d">Marqué « ne pas recontacter »</span>':`Recontact suggéré : <b>${fd(due)}</b> (${relDay(due)||''})`;}
   return `<p><a class="lnk" data-go="clients">← Clients</a></p>
   <div class="bar" style="justify-content:space-between"><div><h2>${esc(c.name)} ${tag(c.category,CATS[c.category])}</h2>
-   <p class="sub">${s.n} facture(s) · ${money(s.total)} au total${s.last?` · dernière: ${fd(s.last)}`:''}</p></div>
+   <p class="sub">${s.n} facture(s) · ${money(s.total)} au total${s.event?` · dernier événement: ${fd(s.event)}`:''}</p></div>
    <div><button class="pri" data-act="newfor" data-id="${c.id}">+ Soumission</button> <button data-act="editc" data-id="${c.id}">Modifier la fiche</button></div></div>
   <div class="cols"><div>
    <div class="card"><h3>Historique</h3><div class="tl">
    ${items.map(x=>x.k==='q'?`<div class="it q"><b>${esc(x.q.title)}</b> ${tag(x.q.status,STATUS[x.q.status])}
      <div class="d" style="color:var(--mut);font-size:12.5px">${x.q.sentDate?`envoyée ${fd(x.q.sentDate)}`:`créée ${fd(x.q.created)}`}${x.q.eventDate?` · événement ${fd(x.q.eventDate)}`:''}${x.q.amount!=null?` · ${money(x.q.amount)}`:''}${x.q.invoiceNo?` · ${x.q.invoiceNo}`:''}
-     ${OPEN.includes(x.q.status)&&x.q.followUpDate?` · rappel ${fd(x.q.followUpDate)}`:''} <a class="lnk" data-act="editq" data-id="${x.q.id}">modifier</a></div>${x.q.notes?`<div class="note">${esc(x.q.notes)}</div>`:''}</div>`
-     :`<div class="it i"><b>Facture ${x.i.no}</b> ${tag(x.i.status,x.i.status==='Paid'?'Payée':x.i.status==='Overdue'?'En retard':'Ouverte')}
-     <div class="d" style="color:var(--mut);font-size:12.5px">${fd(x.i.date)} · ${money(x.i.total)}${x.i.billedAs&&x.i.billedAs!==c.name?` · facturée à « ${esc(x.i.billedAs)} »`:''}</div></div>`).join('')||'<div class="empty">Aucun historique.</div>'}
+     ${OPEN.includes(x.q.status)&&x.q.followUpDate?` · rappel ${fd(x.q.followUpDate)}`:''} <a class="lnk" data-act="editq" data-id="${x.q.id}">modifier</a>${x.q.lines?` · <a class="lnk" data-act="viewquote" data-id="${x.q.id}">voir le document</a>`:''}</div>${x.q.notes?`<div class="note">${esc(x.q.notes)}</div>`:''}</div>`
+     :`<div class="it i"><a class="lnk" data-act="viewinv" data-id="${x.i.no}"><b>Facture ${x.i.no}</b></a> ${tag(x.i.status,x.i.status==='Paid'?'Payée':x.i.status==='Overdue'?'En retard':'Ouverte')}
+     <div class="d" style="color:var(--mut);font-size:12.5px">${fd(x.i.date)}${x.i.eventDate&&x.i.eventDate!==x.i.date?` · événement ${fd(x.i.eventDate)}`:''} · ${money(x.i.total)}${x.i.billedAs&&x.i.billedAs!==c.name?` · facturée à « ${esc(x.i.billedAs)} »`:''}</div></div>`).join('')||'<div class="empty">Aucun historique.</div>'}
    </div></div></div>
    <div><div class="card"><h3>Prochain contact</h3><p style="margin:6px 0">${rec||'—'}</p>
      ${Object.keys(byYear).length?`<h3 style="margin-top:12px">Facturé par année</h3><dl class="kv">${Object.keys(byYear).sort().reverse().map(y=>`<dt>${y}</dt><dd>${money(byYear[y])}</dd>`).join('')}</dl>`:''}</div>
     <div class="card" style="margin-top:14px"><h3>Contacts</h3>
      ${c.contacts.map(x=>`<div class="row"><div class="main"><div class="t">${esc(x.name||x.email||'—')}</div><div class="d">${esc([x.role,x.name?x.email:'',x.phone].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<div class="empty">Aucun contact.</div>'}
      ${c.aliases.length?`<p class="hint" style="margin-top:8px">Aussi facturé sous : ${esc(c.aliases.join(', '))}</p>`:''}</div>
+    <div class="card" style="margin-top:14px"><h3>Adresses</h3>${c.locations.map(l=>`<div class="row"><div class="main"><div class="t">${esc(l.label||c.name)}</div><div class="d">${esc([l.street,l.city,l.postal].filter(Boolean).join(', '))} · ${l.lat!=null?(l.approx?'position approximative':'sur la carte'):l.geoFail?'introuvable sur la carte':'pas encore placée'}</div></div></div>`).join('')||'<div class="empty">Aucune adresse. Ajoute-la avec « Modifier la fiche ».</div>'}</div>
     ${c.notes?`<div class="card" style="margin-top:14px"><h3>Notes</h3><div class="note">${esc(c.notes)}</div></div>`:''}</div></div>`;
 }
 
@@ -471,8 +564,8 @@ function vInvoices(){
   <div class="bar"><input placeholder="Rechercher…" value="${esc(iSearch)}" data-set="iSearch"><select data-set="iFilter">
   <option value="all">Toutes</option><option value="unpaid" ${iFilter==='unpaid'?'selected':''}>Impayées</option><option value="Paid" ${iFilter==='Paid'?'selected':''}>Payées</option></select>
   <button data-act="importinv">Importer / mettre à jour (CSV)</button> <button data-act="newinv">+ Facture</button></div>
-  <table><tr><th>No</th><th>Client</th><th>Date</th><th class="num">Total</th><th>Statut</th></tr>
-  ${list.map(i=>{const c=client(i.clientId);return `<tr><td>${i.no}</td><td><a class="lnk" data-client="${c.id}">${esc(c.name)}</a>${i.billedAs!==c.name?`<div class="d" style="color:var(--mut);font-size:12.5px">${esc(i.billedAs)}</div>`:''}</td><td>${fd(i.date)}</td><td class="num">${money(i.total)}</td><td>${tag(i.status,i.status==='Paid'?'Payée':i.status==='Overdue'?'En retard':'Ouverte')}</td></tr>`}).join('')}</table>`;
+  <table><tr><th>No</th><th>Client</th><th>Date</th><th>Événement</th><th class="num">Total</th><th>Statut</th></tr>
+  ${list.map(i=>{const c=client(i.clientId);return `<tr class="click" data-act="viewinv" data-id="${i.no}"><td>${i.no}</td><td><a class="lnk" data-client="${c.id}">${esc(c.name)}</a>${i.billedAs!==c.name?`<div class="d" style="color:var(--mut);font-size:12.5px">${esc(i.billedAs)}</div>`:''}</td><td>${fd(i.date)}</td><td>${fd(i.eventDate)}</td><td class="num">${money(i.total)}</td><td>${tag(i.status,i.status==='Paid'?'Payée':i.status==='Overdue'?'En retard':'Ouverte')}</td></tr>`}).join('')}</table>`;
 }
 
 /* ====================== vue: réglages ====================== */
@@ -487,10 +580,90 @@ function vSettings(){
    <p class="hint">Chaque modification est enregistrée toute seule dans le dépôt privé <code>${REPO}</code> (un commit Git par sauvegarde, avec ton nom). Rien n'est gardé seulement dans le navigateur.</p>
    <p>${saveState==='ok'?`✓ Dernier enregistrement : ${lastSavedAt?new Date(lastSavedAt).toLocaleString('fr-CA'):'aucune modification depuis l\'ouverture'}`:saveState==='wait'?'Enregistrement en cours…':`<span class="late">⚠ Non enregistré: ${esc(saveErr)}</span>`}</p>
    <p><button class="pri" data-act="flush">Sauvegarder maintenant</button> <button data-act="export">Exporter une copie (.json)</button> <button data-act="import">Restaurer depuis une copie…</button></p></div>
+  <div class="card"><h3>Mon entreprise (en-tête des factures)</h3>
+   ${[['name','Nom'],['street','Adresse'],['city','Ville'],['postal','Code postal'],['phone','Téléphone'],['email','Courriel'],['tpsNo','No de TPS'],['tvqNo','No de TVQ']].map(([k,l])=>`<label>${l}</label><input value="${esc((S().company||{})[k]||'')}" data-company="${k}">`).join('')}
+   <div class="two"><div><label>TPS (%)</label><input type="number" step="0.001" value="${S().tpsRate}" data-setting="tpsRate"></div><div><label>TVQ (%)</label><input type="number" step="0.001" value="${S().tvqRate}" data-setting="tvqRate"></div></div>
+   <div class="two"><div><label>Prochaine facture</label><input type="number" value="${S().nextInvoiceNo}" data-setting="nextInvoiceNo"></div><div><label>Prochaine soumission</label><input type="number" value="${S().nextEstimateNo}" data-setting="nextEstimateNo"></div></div>
+   <label>Conditions de paiement</label><input value="${esc(S().terms||'')}" data-settingtxt="terms"></div>
+  <div class="card"><h3>Coordonnées de paiement (cet appareil seulement)</h3>
+   <p class="hint">Interac, virement, chèque… Ce texte s'imprime sur tes factures. Il reste dans le navigateur de cet appareil et n'est <b>jamais</b> envoyé dans GitHub. À remplir sur chaque appareil.</p>
+   <textarea id="pay-text" rows="7" placeholder="Paiement&#10;Virement Interac: …&#10;Chèque à l'ordre de: …">${esc(localStorage.getItem('mgbooking.payment')||'')}</textarea></div>
   <div class="card"><h3>Cet appareil</h3>
    <p class="hint">Connecté en tant que <b>${esc(USER)}</b>. Le nom apparaît dans l'historique.</p>
    <p><button data-act="rename">Changer mon nom</button> <button data-act="logout">Déconnecter cet appareil</button></p>
    <p class="hint">« Déconnecter » efface le jeton de cet appareil seulement. Les données restent dans GitHub.</p></div></div>`;
+}
+
+/* ====================== vue: leads ====================== */
+function vLeads(){
+  const L=leads(), co=contactsOnly(), t=today();
+  const age=q=>q.created?diffDays(t,q.created):0;
+  return `<h2>Leads</h2><p class="sub">Nouveaux clients et demandes pour lesquels <b>aucune soumission n'est encore envoyée</b>. Dès que tu cliques « Envoyée ✓ », la demande passe dans Soumissions avec son rappel.</p>
+  <div class="bar"><button class="pri" data-act="newlead">+ Nouveau lead</button></div>
+  <table><tr><th>Client / contact</th><th>Source</th><th>Reçue</th><th>Événement</th><th>Demande</th><th></th></tr>
+  ${L.map(q=>{const c=client(q.clientId),ct=c.contacts[0]||{};return `<tr><td><a class="lnk" data-client="${c.id}"><b>${esc(c.name)}</b></a><div class="d" style="color:var(--mut);font-size:12.5px">${esc([ct.name,ct.email,ct.phone].filter(Boolean).join(' · '))}</div></td>
+   <td>${esc(q.source||'—')}</td><td>${q.created?fd(q.created):'—'}<div class="d" style="font-size:12.5px">${age(q)>7?`<span class="late">depuis ${age(q)} j</span>`:`depuis ${age(q)} j`}</div></td>
+   <td>${fd(q.eventDate)}</td><td>${tag(q.status,STATUS[q.status])} <b>${esc(q.title)}</b><div class="note" style="max-width:420px">${esc((q.notes||'').slice(0,220))}</div></td>
+   <td style="white-space:nowrap"><button class="pri" data-act="sent" data-id="${q.id}">Envoyée ✓</button> <button data-act="editq" data-id="${q.id}">Modifier</button> <button class="ghost" data-act="lost" data-id="${q.id}">Sans suite</button></td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Aucun lead en attente de soumission. 🎉</td></tr>'}</table>
+  <h3 style="margin:22px 0 4px">Contacts sans demande ni facture <span class="cnt" style="background:#eee;border-radius:10px;padding:0 8px;font-size:12px">${co.length}</span></h3>
+  <p class="sub">Fiches créées sans soumission ni facture: à relancer ou à nettoyer.</p>
+  <div class="card">${co.map(c=>`<div class="row"><div class="main"><div class="t"><a data-client="${c.id}">${esc(c.name)}</a></div><div class="d">${esc((c.contacts[0]||{}).email||'')} ${esc(c.notes.split('\n')[0]||'')}</div></div><div class="acts"><button class="pri" data-act="newfor" data-id="${c.id}">Créer une piste</button></div></div>`).join('')||'<div class="empty">Aucun.</div>'}</div>`;
+}
+function leadForm(){
+  openModal(`<h3>Nouveau lead</h3><p class="hint">Une demande ou un contact pour qui aucune soumission n'est encore partie.</p>
+  <label>Organisation / client</label><input id="l-org" list="orgs" placeholder="Nom (nouveau ou existant)"><datalist id="orgs">${DB.clients.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>
+  <div class="two"><div><label>Contact</label><input id="l-cn"></div><div><label>Téléphone</label><input id="l-tel"></div></div>
+  <div class="two"><div><label>Courriel</label><input id="l-mail" type="email"></div><div><label>Source</label><select id="l-src">${SOURCES.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div></div>
+  <div class="two"><div><label>Date de l'événement (si connue)</label><input type="date" id="l-ev"></div><div><label>Statut</label><select id="l-st"><option value="a_envoyer">À envoyer (demande reçue)</option><option value="piste">Piste (premier contact)</option></select></div></div>
+  <label>Adresse (optionnel, pour la carte)</label><input id="l-addr" placeholder="Ex. 123 rue Principale, Thetford Mines">
+  <label>Demande / notes</label><textarea id="l-notes" rows="4"></textarea>
+  <div class="foot"><button data-act="close">Annuler</button><button class="pri" data-act="savelead">Créer le lead</button></div>`);
+}
+
+/* ====================== vue: à faire ====================== */
+function vTasks(){
+  const list=sortTasks(DB.tasks.filter(x=>(tState==='all'||(tState==='open'?x.status!=='done':x.status==='done'))&&(!tCat||x.category===tCat)));
+  const opt=(v,l,cur)=>`<option value="${v}" ${v===cur?'selected':''}>${l}</option>`;
+  return `<h2>À faire</h2><p class="sub">Réparations, achats, administration et autres tâches de ton côté.</p>
+  <div class="bar"><select data-set="tState">${opt('open','À faire',tState)}${opt('done','Terminées',tState)}${opt('all','Toutes',tState)}</select>
+  <select data-set="tCat"><option value="">Toutes les catégories</option>${Object.entries(TASK_CATS).map(([k,l])=>opt(k,l,tCat)).join('')}</select><button class="pri" data-act="newtask">+ Tâche</button></div>
+  <div class="card">${list.map(x=>{const c=x.linked&&client(x.linked);return `<div class="tk ${x.status==='done'?'done':''}"><div class="main"><div class="t">${esc(x.title)}</div>
+   <div class="d"><span class="tag t-${x.priority}">${PRIO[x.priority]||x.priority}</span> ${esc(TASK_CATS[x.category]||x.category)}${x.due?` · échéance ${fd(x.due)} ${x.status==='done'?'':relDay(x.due)}`:''}${c?` · <a class="lnk" data-client="${c.id}">${esc(c.name)}</a>`:''}${x.status==='done'&&x.doneAt?` · terminée ${fd(x.doneAt.slice(0,10))}`:''}</div>
+   ${x.notes?`<div class="note">${esc(x.notes)}</div>`:''}</div>
+   <div class="acts">${x.status==='done'?`<button data-act="treopen" data-id="${x.id}">Rouvrir</button>`:`<button class="pri" data-act="tdone" data-id="${x.id}">Fait ✓</button>`}<button data-act="edittask" data-id="${x.id}">Modifier</button></div></div>`}).join('')||'<div class="empty">Aucune tâche.</div>'}</div>`;
+}
+function taskForm(x,isNew){
+  openModal(`<h3>${isNew?'Nouvelle tâche':'Modifier la tâche'}</h3>
+  <label>Quoi faire</label><input id="k-title" value="${esc(x.title)}" placeholder="Ex. Remplacer le câble de la manette NES">
+  <div class="two"><div><label>Catégorie</label><select id="k-cat">${Object.entries(TASK_CATS).map(([k,l])=>`<option value="${k}" ${k===x.category?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div><label>Priorité</label><select id="k-prio">${Object.entries(PRIO).map(([k,l])=>`<option value="${k}" ${k===x.priority?'selected':''}>${l}</option>`).join('')}</select></div></div>
+  <div class="two"><div><label>Échéance</label><input type="date" id="k-due" value="${x.due||''}"></div><div><label>Lié à un client (optionnel)</label><select id="k-cl"><option value="">—</option>${clientOptions(x.linked)}</select></div></div>
+  <label>Notes</label><textarea id="k-notes" rows="4">${esc(x.notes)}</textarea>
+  <div class="foot">${isNew?'':`<button class="ghost" data-act="deltask" data-id="${x.id}">Supprimer</button>`}<button data-act="close">Annuler</button><button class="pri" data-act="savetask" data-id="${x.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
+}
+
+/* ====================== documents (facture / soumission) ====================== */
+function docHTML(kind,d){
+  const c=client(d.clientId),co=S().company||{},loc=(c.locations||[])[0]||{};
+  const bt=d.billTo||{name:d.billedAs||c.name,street:loc.street,city:loc.city,postal:loc.postal};
+  const no=kind==='facture'?d.no:d.estimateNo, lines=d.lines||[];
+  const sub=d.subtotal!=null?d.subtotal:lines.reduce((s,l)=>s+l.amount,0), disc=d.discount||0, tps=d.tps||0, tvq=d.tvq||0;
+  const total=d.total!=null?d.total:Math.round((sub-disc+tps+tvq)*100)/100, paid=d.paid||0;
+  const date=kind==='facture'?d.date:(d.sentDate||d.created);
+  const pay=kind==='facture'?(localStorage.getItem('mgbooking.payment')||''):'';
+  return `<div id="docprint" class="doc"><div class="dh"><div><h4>${kind==='facture'?'FACTURE':'SOUMISSION'}</h4><div style="font-size:12.5px;line-height:1.5;margin-top:6px">${esc(co.name||'')}<br>${esc(co.street||'')}<br>${esc(co.city||'')}${co.province?', '+esc(co.province):''} ${esc(co.postal||'')}<br>${esc(co.phone||'')}${co.email?' · '+esc(co.email):''}${kind==='facture'?`<br>TPS ${esc(co.tpsNo||'')} · TVQ ${esc(co.tvqNo||'')}`:''}</div></div>
+   <div style="text-align:right;font-size:13px;line-height:1.6"><b>${kind==='facture'?'Facture':'Soumission'} # ${esc(no)}</b><br>Date: ${fd(date)}${d.dueDate?`<br>Échéance: ${fd(d.dueDate)}`:''}${d.terms?`<br>Conditions: ${esc(d.terms)}`:''}</div></div>
+   <div style="margin-bottom:10px"><b>${kind==='facture'?'Facturer à':'Pour'}</b><br>${esc(bt.name)}<br>${esc(bt.street||'')}${bt.street?'<br>':''}${esc([bt.city,bt.postal].filter(Boolean).join(' '))}</div>
+   <table><tr><th>Description</th><th class="num">Qté</th><th class="num">Tarif</th><th class="num">Montant</th></tr>
+   ${lines.map(l=>`<tr><td>${esc(l.desc)}</td><td class="num">${l.qty}${l.unit?' '+esc(l.unit):''}</td><td class="num">${money(l.rate)}</td><td class="num">${money(l.amount)}${l.discount?`<div class="d" style="font-size:11.5px;color:var(--mut)">rabais ${money(l.discount)}</div>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Aucune ligne enregistrée.</td></tr>'}</table>
+   <div class="tot"><div><span>Sous-total</span><span>${money(sub)}</span></div>${disc?`<div><span>Rabais</span><span>-${money(disc)}</span></div>`:''}
+    ${tps||tvq?`<div><span>TPS (${S().tpsRate}%)</span><span>${money(tps)}</span></div><div><span>TVQ (${S().tvqRate}%)</span><span>${money(tvq)}</span></div>`:''}
+    <div class="big"><span>Total</span><span>${money(total)}</span></div>${kind==='facture'?`<div><span>Payé</span><span>${money(paid)}</span></div><div><span>Solde dû</span><span>${money(Math.max(0,Math.round((total-paid)*100)/100))}</span></div>`:''}</div>
+   ${d.notes?`<div class="nt">${esc(d.notes.replace(/^Pour animation du\s*:?\s*/,'Pour animation du : '))}</div>`:''}
+   ${pay?`<div class="pay">${esc(pay)}</div>`:(kind==='facture'?'<div class="pay" style="color:#999">Coordonnées de paiement: à ajouter dans Réglages (sur cet appareil).</div>':'')}</div>`;
+}
+function showDoc(kind,d){
+  openModal(`<div class="bar" style="justify-content:space-between"><h3 style="margin:0">${kind==='facture'?'Facture':'Soumission'} ${esc(kind==='facture'?d.no:d.estimateNo)}</h3><div><button class="pri" data-act="print">Imprimer / PDF</button> <button data-act="close">Fermer</button></div></div>${docHTML(kind,d)}`);
 }
 
 /* ====================== modales ====================== */
@@ -517,6 +690,8 @@ function clientForm(c,isNew){
   <label>Catégorie</label><select id="c-cat">${Object.entries(CATS).map(([k,l])=>`<option value="${k}" ${k===c.category?'selected':''}>${l}</option>`).join('')}</select>
   <label>Contacts (un par ligne : Nom | courriel | téléphone | rôle)</label>
   <textarea id="c-contacts" rows="5">${esc(c.contacts.map(x=>[x.name,x.email,x.phone,x.role].join(' | ')).join('\n'))}</textarea>
+  <label>Adresses (une par ligne : libellé | rue | ville | code postal)</label>
+  <textarea id="c-locs" rows="3" placeholder="Ex. Bureau | 123 rue Principale | Thetford Mines | G6G 1A1">${esc((c.locations||[]).map(l=>[l.label,l.street,l.city,l.postal].join(' | ')).join('\n'))}</textarea>
   <label>Notes</label><textarea id="c-notes" rows="5">${esc(c.notes)}</textarea>
   <label><input type="checkbox" id="c-norec" style="width:auto" ${c.noRecontact?'checked':''}> Ne pas recontacter automatiquement</label>
   <div class="foot"><button data-act="close">Annuler</button><button class="pri" data-act="savec" data-id="${c.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
@@ -565,11 +740,14 @@ const A={
   paid(id,el){const i=DB.invoices.find(x=>x.no===el.dataset.no);i.status='Paid';save();render();toast(`${i.no} marquée payée`);},
   snoozec(id){client(id).snoozeUntil=addDays(today(),30);save();render();toast('Reporté de 30 jours');},
   norec(id){if(confirm('Ne plus proposer ce client pour le recontact annuel ?')){client(id).noRecontact=true;save();render();}},
-  newc(){clientForm({id:uid('c'),name:'',category:'manettes',contacts:[],aliases:[],notes:'',noRecontact:false},true);},
+  newc(){clientForm({id:uid('c'),name:'',category:'manettes',contacts:[],aliases:[],locations:[],notes:'',noRecontact:false},true);},
   editc(id){clientForm(client(id),false);},
   savec(id,el){const isNew=el.dataset.new==='1';let c=isNew?{id:uid('c'),aliases:[],snoozeUntil:''}:client(id);
     c.name=$('#c-name').value.trim()||'(sans nom)';c.category=$('#c-cat').value;c.notes=$('#c-notes').value;c.noRecontact=$('#c-norec').checked;
     c.contacts=$('#c-contacts').value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(p=>p.some(Boolean)).map(p=>({name:p[0]||'',email:p[1]||'',phone:p[2]||'',role:p[3]||'',source:''}));
+    const old=c.locations||[];c.locations=$('#c-locs').value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(p=>p.some(Boolean)).map(p=>{
+      const o={label:p[0]||c.name,street:p[1]||'',city:p[2]||'',province:'QC',postal:p[3]||''};o.text=[o.street,o.city,'QC',o.postal].filter(Boolean).join(', ')+', Canada';
+      const same=old.find(x=>x.text===o.text);return same?same:Object.assign(o,{lat:null,lng:null});});
     if(isNew)DB.clients.push(c);save();closeModal();go('clients',c.id);toast('Fiche enregistrée');},
   newinv(){invForm();},
   saveinv(){const no=$('#i-no').value.trim();if(!no||!$('#i-total').value)return alert('No et total requis');
@@ -585,6 +763,33 @@ const A={
     a.download='mg-booking-copie-'+today()+'.json';a.click();toast('Copie téléchargée');},
   import(){const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=()=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.clients||!d.invoices||!d.quotes)throw 0;
     if(confirm('Remplacer toutes les données actuelles par cette copie ? (Les éléments retirés restent dans l\'historique.)')){DB=d;save();render();toast('Copie restaurée');}}catch(e){alert('Fichier invalide');}};r.readAsText(i.files[0]);};i.click();},
+  cmode(id){cMode=id;render();},
+  geocode(){geocodeAll();},
+  newlead(){leadForm();},
+  savelead(){
+    const org=$('#l-org').value.trim();if(!org)return alert("Le nom de l'organisation est requis.");
+    let c=findClientByName(org);
+    if(!c){c={id:uid('c'),name:org,category:'manettes',contacts:[],aliases:[],locations:[],notes:'',noRecontact:false,snoozeUntil:''};DB.clients.push(c);}
+    const cn=$('#l-cn').value.trim(),mail=$('#l-mail').value.trim(),tel=$('#l-tel').value.trim();
+    if((cn||mail||tel)&&!c.contacts.some(x=>(mail&&x.email===mail)||(cn&&x.name===cn)))c.contacts.push({name:cn,email:mail,phone:tel,role:'',source:$('#l-src').value});
+    const ad=$('#l-addr').value.trim();
+    if(ad&&!c.locations.length){const parts=ad.split(',').map(x=>x.trim()).filter(Boolean);const city=parts.length>1?parts.pop():'';
+      c.locations.push({label:org,street:parts.join(', '),city,province:'QC',postal:'',text:ad+', QC, Canada',lat:null,lng:null});}
+    const st=$('#l-st').value,notes=$('#l-notes').value.trim();
+    DB.quotes.push({id:uid('q'),clientId:c.id,title:(notes.split('\n')[0]||'Nouvelle demande').slice(0,70),status:st,eventDate:$('#l-ev').value,eventEnd:'',activities:'',amount:null,
+      sentDate:'',followUpDate:st==='piste'?addDays(today(),+S().followUpDays):'',followUps:0,invoiceNo:'',notes,source:$('#l-src').value,created:today()});
+    save();closeModal();go('leads');toast('Lead créé');},
+  newtask(){taskForm({id:uid('t'),title:'',category:'reparation',priority:'normale',due:'',status:'todo',notes:'',linked:'',created:today(),doneAt:''},true);},
+  edittask(id){taskForm(DB.tasks.find(x=>x.id===id),false);},
+  savetask(id,el){const isNew=el.dataset.new==='1';const x=isNew?{id,status:'todo',created:today(),doneAt:''}:DB.tasks.find(t=>t.id===id);
+    x.title=$('#k-title').value.trim();if(!x.title)return alert('Décris la tâche.');x.category=$('#k-cat').value;x.priority=$('#k-prio').value;x.due=$('#k-due').value;x.linked=$('#k-cl').value;x.notes=$('#k-notes').value;
+    if(isNew)DB.tasks.push(x);save();closeModal();render();toast('Tâche enregistrée');},
+  deltask(id){if(confirm('Supprimer cette tâche ?')){DB.tasks=DB.tasks.filter(t=>t.id!==id);save();closeModal();render();}},
+  tdone(id){const x=DB.tasks.find(t=>t.id===id);x.status='done';x.doneAt=new Date().toISOString();save();render();toast('Tâche terminée ✓');},
+  treopen(id){const x=DB.tasks.find(t=>t.id===id);x.status='todo';x.doneAt='';save();render();},
+  viewinv(id){const d=DB.invoices.find(i=>i.no===id);if(d)showDoc('facture',d);},
+  viewquote(id){const d=DB.quotes.find(q=>q.id===id);if(d)showDoc('soumission',d);},
+  print(){window.print();},
   flush(){flush();toast('Sauvegarde lancée');},
   histmore(){HISTMONTHS+=3;HIST=null;render();},
   rename(){const n=prompt('Ton nom (utilisé dans l\'historique) :',USER);if(n&&n.trim()){USER=n.trim();localStorage.setItem(LSK.user,USER);render();}},
@@ -604,9 +809,13 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]');if(a&&A[a.dataset.act]){e.preventDefault();CUR_ACT=a.dataset.act;A[a.dataset.act](a.dataset.id,a);}
 });
 document.addEventListener('change',e=>{
-  const setters={qFilter:v=>qFilter=v,cCat:v=>cCat=v,iFilter:v=>iFilter=v,hU:v=>hU=v};
+  const setters={qFilter:v=>qFilter=v,cCat:v=>cCat=v,iFilter:v=>iFilter=v,hU:v=>hU=v,cCity:v=>cCity=v,cRadius:v=>cRadius=v,tState:v=>tState=v,tCat:v=>tCat=v};
   const s=e.target.dataset.set;if(s&&setters[s]){setters[s](e.target.value);render();}
+  if(e.target.dataset.set==='cNoAddr'){cNoAddr=e.target.checked;render();}
   const st=e.target.dataset.setting;if(st){CUR_ACT='setting';S()[st]=+e.target.value;save();render();}
+  const stt=e.target.dataset.settingtxt;if(stt){CUR_ACT='setting';S()[stt]=e.target.value;save();}
+  const co=e.target.dataset.company;if(co){CUR_ACT='company';S().company[co]=e.target.value;save();}
+  if(e.target.id==='pay-text'){localStorage.setItem('mgbooking.payment',e.target.value);toast('Enregistré sur cet appareil');}
 });
 document.addEventListener('input',e=>{const s=e.target.dataset.set;if(s==='cSearch'||s==='iSearch'||s==='hQ'){const pos=e.target.selectionStart;if(s==='cSearch')cSearch=e.target.value;else if(s==='iSearch')iSearch=e.target.value;else hQ=e.target.value;render();const el=document.querySelector(`[data-set="${s}"]`);el.focus();el.setSelectionRange(pos,pos);}});
 $('#mbg').addEventListener('mousedown',e=>{if(e.target.id==='mbg')closeModal();});
