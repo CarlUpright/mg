@@ -866,7 +866,7 @@ function xJournal(l){ // jour par jour, avec les événements du calendrier de l
 function vBank(){
   const q=bQ.trim().toLowerCase(),opt=(v,t,c)=>`<option value="${v}" ${v===c?'selected':''}>${esc(t)}</option>`;
   const srcs=[...new Set(DB.bank.map(t=>bankLabel(t)))].sort();
-  const all=DB.bank.filter(t=>(!bYear||t.date.startsWith(bYear))&&(!bSrc||bankLabel(t)===bSrc)&&(!q||(t.desc+' '+t.amount).toLowerCase().includes(q)));
+  const all=DB.bank.filter(t=>(!bYear||t.date.startsWith(bYear))&&(!bSrc||bankLabel(t)===bSrc)&&(!q||(t.desc+' '+(t.merchant||'')+' '+(t.city||'')+' '+t.amount).toLowerCase().includes(q)));
   const l=all.filter(t=>bState==='all'||(bState==='linked'?t.expId&&t.expId!=='__none':bState==='none'?t.expId==='__none':bState==='dep'?t.amount>0:!t.expId&&t.amount<0)).sort((a,b)=>b.date.localeCompare(a.date));
   const miss=all.filter(t=>!t.expId&&t.amount<0),tot=miss.reduce((a,t)=>a+Math.abs(t.amount),0);
   return `<h2>Relevés bancaires</h2><p class="sub">Les transactions de tes cartes et comptes. Chaque achat devrait avoir sa facture: ceux sans facture sont la liste de ce qu'il reste à entrer. <a class="lnk" data-act="newexp">+ Entrer une facture par son montant</a></p>
@@ -875,7 +875,7 @@ function vBank(){
   <select data-set="bState">${opt('unlinked','Sans facture (achats)',bState)}${opt('linked','Avec facture',bState)}${opt('none','Marquées « pas de facture »',bState)}${opt('dep','Dépôts (entrées d’argent)',bState)}${opt('all','Toutes',bState)}</select>
   <input data-set="bQ" value="${esc(bQ)}" placeholder="Rechercher ou montant…"><button data-act="bankcsv">Exporter CSV</button></div>
   <div class="grid"><div class="card"><b>Achats sans facture</b><div class="big">${miss.length}</div><div class="hint">${money(rd(tot))}</div></div><div class="card"><b>Transactions importées</b><div class="big">${DB.bank.length}</div></div></div>
-  <div class="card"><b>${l.length} transaction(s)</b>${l.slice(0,bLimit).map(t=>`<div class="tk"><div class="main"><div class="t">${esc(t.desc)}</div><div class="d">${fd(t.date)} · ${esc(bankLabel(t))}${t.invNo?` · <span class="ok-msg">paiement de ${esc(t.invNo)} ✔</span>`:''}${t.expId&&t.expId!=='__none'?` · <span class="ok-msg">facture ✔</span>`:t.expId==='__none'?' · pas de facture (noté)':''}</div></div>
+  <div class="card"><b>${l.length} transaction(s)</b>${l.slice(0,bLimit).map(t=>`<div class="tk"><div class="main"><div class="t" title="${esc(t.desc)}">${esc(t.amount>0?t.desc:vendorFromBank(t))}</div><div class="d">${fd(t.date)} · ${esc(bankLabel(t))}${bankCity(t)?' · 📍 '+esc(bankCity(t)):''}${t.invNo?` · <span class="ok-msg">paiement de ${esc(t.invNo)} ✔</span>`:''}${t.expId&&t.expId!=='__none'?` · <span class="ok-msg">facture ✔</span>`:t.expId==='__none'?' · pas de facture (noté)':''}</div></div>
    <div style="text-align:right;white-space:nowrap;font-weight:600;color:${t.amount>0?'#1b7a3a':'inherit'}">${t.amount>0?'+':''}${money(t.amount)}</div>
    <div class="acts">${t.amount>0?'':t.expId&&t.expId!=='__none'?`<button data-act="editexp" data-id="${esc(t.expId)}">Voir</button>`:`<button class="pri" data-act="bankadd" data-id="${esc(t.sig)}">Entrer la facture</button><button data-act="banknone" data-id="${esc(t.sig)}">${t.expId==='__none'?'Annuler':'Pas de facture'}</button>`}</div></div>`).join('')||'<div class="empty">Aucune transaction (importe tes relevés).</div>'}
    ${l.length>bLimit?`<div style="text-align:center;padding:10px"><button data-act="bmore">Voir plus (${l.length-bLimit})</button></div>`:''}</div>`;
@@ -928,34 +928,37 @@ function xLineRow(i,k,x){const cs=xCatList(k);if(x.cat&&!cs.includes(x.cat))cs.p
   <input id="xl${i}-d" placeholder="Description" value="${esc(x.desc||'')}"><input id="xl${i}-s" inputmode="decimal" placeholder="Montant" value="${x.sub||''}"><input id="xl${i}-p" inputmode="decimal" placeholder="TPS" value="${x.tps||''}"><input id="xl${i}-q" inputmode="decimal" placeholder="TVQ" value="${x.tvq||''}"><a class="lnk" data-act="xdelline" data-id="${i}" title="Retirer la ligne">✕</a></div>`;}
 let XF={id:'',isNew:true,receipt:'',src:''}, bSrc='', bState='unlinked', bQ='', bYear=String(new Date().getFullYear()), bLimit=200;
 const bankLabel=t=>t.src+(t.card?' '+t.card:'');
+const bankCity=t=>t.city?t.city+(t.prov?', '+t.prov:''):'';
 const vendorFromDesc=d=>{let w=String(d||'').replace(/\s+/g,' ').trim().split(' ');if(w.length>2&&/^[A-Z]{2}$/.test(w[w.length-1]))w.pop();return w.join(' ').toLowerCase().replace(/(^|[\s\-'(\/])([a-zà-ÿ])/g,(m,a,b)=>a+b.toUpperCase());};
+const vendorFromBank=t=>vendorFromDesc(t.merchant||t.desc);
 const bankFree=(kind)=>DB.bank.filter(t=>!t.expId&&(kind==='rev'?t.amount>0:t.amount<0));
 function xMatchesHTML(paid,kind,sel){
   if(!(paid>0))return '<span class="hint">Tape le montant payé (ex. 127.48): les transactions de tes cartes et comptes avec ce montant exact s\'affichent ici.</span>';
   const m=bankFree(kind).filter(t=>Math.abs(Math.abs(t.amount)-paid)<0.005).sort((a,b)=>b.date.localeCompare(a.date));
   const linked=sel&&DB.bank.find(t=>t.sig===sel);
-  return (linked?`<div class="d" style="color:#1b7a3a">✔ Lié à la transaction du ${fd(linked.date)} · ${esc(linked.desc)} · ${esc(bankLabel(linked))} <a class="lnk" data-act="xunpick">retirer</a></div>`:'')+
-   (m.length?m.slice(0,12).map(t=>`<div class="tk" data-act="xpick" data-id="${esc(t.sig)}" style="cursor:pointer;${t.sig===sel?'background:#eefaf0':''}"><div class="main"><div class="t">${esc(t.desc)}</div><div class="d">${fd(t.date)} · ${esc(bankLabel(t))}</div></div><div style="font-weight:600">${money(Math.abs(t.amount))}</div></div>`).join(''):
+  return (linked?`<div class="d" style="color:#1b7a3a">✔ Lié à la transaction du ${fd(linked.date)} · ${esc(vendorFromBank(linked))} · ${esc(bankLabel(linked))}${bankCity(linked)?' · 📍 '+esc(bankCity(linked)):''} <a class="lnk" data-act="xunpick">retirer</a></div>`:'')+
+   (m.length?m.slice(0,12).map(t=>`<div class="tk xm" tabindex="0" role="button" data-act="xpick" data-id="${esc(t.sig)}" style="cursor:pointer;${t.sig===sel?'background:#eefaf0':''}"><div class="main"><div class="t">${esc(vendorFromBank(t))}</div><div class="d">${fd(t.date)} · ${esc(bankLabel(t))}${bankCity(t)?' · 📍 '+esc(bankCity(t)):''}</div></div><div style="font-weight:600">${money(Math.abs(t.amount))}</div></div>`).join(''):
    `<span class="hint">Aucune transaction non liée de ${money(paid)} (vérifie le montant, ou le relevé du mois n'est pas encore importé). Tu peux quand même saisir la facture à la main.</span>`);
 }
 function expForm(x,isNew){
   XF={id:x.id||'',isNew:!!isNew,receipt:x.receipt||'',src:x.src||''};
   const ls=xLines(x).length?xLines(x):[{}],paid=x.paid!=null?x.paid:(x.id&&!isNew?x.total:''),incl=x.incl!==false;
   openModal(`<h3>${isNew?'Nouvelle dépense / revenu':'Modifier'}</h3><div id="x-n" data-n="${ls.length}" data-bank="${esc(x.bankSig||'')}"></div>
-  <div class="two"><div><label>Montant payé (total, taxes incluses)</label><input id="x-paid" inputmode="decimal" value="${paid||''}" placeholder="Ex. 127.48" autofocus></div><div><label>Type</label><select id="x-kind" data-xkind="1"><option value="dep" ${x.kind!=='rev'?'selected':''}>Dépense</option><option value="rev" ${x.kind==='rev'?'selected':''}>Revenu</option></select></div></div>
+  <label>Montant payé (total, taxes incluses) — puis Tab pour choisir la transaction</label><input id="x-paid" inputmode="decimal" value="${paid||''}" placeholder="Ex. 127.48" autofocus>
   <div id="x-matches" style="margin:4px 0 8px">${xMatchesHTML(+paid||0,x.kind,x.bankSig)}</div>
   <div class="two"><div><label>Fournisseur / client</label><input id="x-vendor" value="${esc(x.vendor)}"></div><div><label>Date de la facture</label><input type="date" id="x-date" value="${x.date}"></div></div>
-  <div class="two"><div><label>No de facture</label><input id="x-no" value="${esc(x.invoiceNo)}"></div><div><label>Notes</label><input id="x-desc" value="${esc(x.desc)}"></div></div>
+  <div class="two"><div><label>Type</label><select id="x-kind" data-xkind="1"><option value="dep" ${x.kind!=='rev'?'selected':''}>Dépense</option><option value="rev" ${x.kind==='rev'?'selected':''}>Revenu</option></select></div><div><label>No de facture</label><input id="x-no" value="${esc(x.invoiceNo)}"></div></div>
+  <label>Notes</label><input id="x-desc" value="${esc(x.desc)}">
   <label>Lignes (une catégorie par ligne)</label>${ls.map((l,i)=>xLineRow(i,x.kind,l)).join('')}
-  <label style="display:block;margin:6px 0"><input type="checkbox" id="x-incl" ${incl?'checked':''}> Taxes incluses dans le montant payé (TPS 5 % + TVQ 9,975 % calculées pour la 1re ligne)</label>
+  <label style="display:block;margin:6px 0"><input type="checkbox" id="x-incl" tabindex="-1" ${incl?'checked':''}> Taxes incluses dans le montant payé (TPS 5 % + TVQ 9,975 % calculées pour la 1re ligne)</label>
   <p class="hint"><a class="lnk" data-act="xaddline">+ Ajouter une ligne</a> · <a class="lnk" data-act="xtaxes">Recalculer les taxes depuis les montants (sous-totaux)</a> · <a class="lnk" data-act="xnotax">Aucune taxe</a> · <span id="x-chk"></span></p>
-  <details ${x.place||x.why||x.ctx?'open':''}><summary>Lieu, raison, événement lié (optionnel)</summary>
+  <details ${x.place||x.why||x.ctx?'open':''}><summary tabindex="-1">Lieu, raison, événement lié (optionnel)</summary>
   <div class="two"><div><label>Lieu (adresse ou ville, pour la carte)</label><input id="x-place" value="${esc(x.place&&x.place.text||'')}" placeholder="Ex. 123 rue Principale, Thetford Mines"></div>
   <div><label>Événement lié (calendrier, ±3 jours)</label><select id="x-ctx"><option value="">— aucun / automatique —</option>${xEvAround(x.date||today(),3).map(v=>`<option value="${esc(v.key)}" ${x.ctx===v.key?'selected':''}>${esc(fd(v.date)+' · '+v.title)}</option>`).join('')}</select></div></div>
   <label>Pourquoi cette dépense? (contrat, formation, voyage…)</label><input id="x-why" value="${esc(x.why||'')}" placeholder="Ex. Repas pendant la tournée Alma"></details>
-  <div class="two"><div><label>Paiement</label><select id="x-pay"><option value="">—</option><option value="comptant" ${x.pay==='comptant'?'selected':''}>Comptant / débit</option><option value="carte" ${x.pay==='carte'?'selected':''}>Carte de crédit</option><option value="autre" ${x.pay==='autre'?'selected':''}>Autre</option></select></div><div><label>Carte (4 derniers chiffres)</label><input id="x-card" maxlength="4" value="${esc(x.card)}"></div></div>
+  <div class="two"><div><label>Paiement</label><select id="x-pay" tabindex="-1"><option value="">—</option><option value="comptant" ${x.pay==='comptant'?'selected':''}>Comptant / débit</option><option value="carte" ${x.pay==='carte'?'selected':''}>Carte de crédit</option><option value="autre" ${x.pay==='autre'?'selected':''}>Autre</option></select></div><div><label>Carte (4 derniers chiffres)</label><input id="x-card" maxlength="4" tabindex="-1" value="${esc(x.card)}"></div></div>
   <div class="hint" id="x-dstat">${x.bankSig?'✔ Date confirmée par le relevé':'Date de la facture, non vérifiée au relevé (choisis la transaction correspondante pour la confirmer)'}</div>
-  <div class="foot">${isNew?'':`<button class="ghost" data-act="delexp" data-id="${x.id}">Supprimer</button>`}<button data-act="close">Annuler</button>${isNew?'<button data-act="saveexpnext">Enregistrer + une autre</button>':''}<button class="pri" data-act="saveexp" data-id="${x.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
+  <div class="foot">${isNew?'':`<button class="ghost" data-act="delexp" data-id="${x.id}">Supprimer</button>`}<button data-act="close" tabindex="-1">Annuler</button>${isNew?'<button data-act="saveexpnext">Enregistrer + une autre</button>':''}<button class="pri" data-act="saveexp" data-id="${x.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
   xCheck();
 }
 const xnum=id=>{const e=$(id);const v=e?parseFloat(String(e.value).replace(',','.')):0;return isNaN(v)?0:rd(v);};
@@ -976,13 +979,25 @@ function xSave(id,isNew,next){
   DB.bank.forEach(t=>{if(t.expId===x.id&&t.sig!==f.bankSig)t.expId='';});
   if(f.bankSig){const t=DB.bank.find(b=>b.sig===f.bankSig);if(t)t.expId=x.id;x.bankSig=f.bankSig;}else delete x.bankSig;
   if(isNew)DB.expenses.push(x);save();closeModal();render();toast('Enregistré');
-  if(next){const cat=ls[ls.length-1].cat;setTimeout(()=>{A.newexp();const c=$('#xl0-c');if(c){c.value=cat;}$('#x-paid').focus();},60);}
+  if(next){const cat=ls[ls.length-1].cat;setTimeout(()=>{A.newexp();const c=$('#xl0-c');if(c){c.value=cat;}xFocus('#x-paid');},60);}
 }
 function xTaxesIncl(paid){const sub=rd(paid/1.14975),tps=rd(sub*0.05);return{sub,tps,tvq:rd(paid-sub-tps)};}
 function xAutoLine1(){ // montant payé -> 1re ligne (taxes incluses) si la facture n'a qu'une ligne
   const n=+$('#x-n').dataset.n;if(n!==1||!$('#xl0-s'))return;const paid=xnum('#x-paid');if(!(paid>0))return;
   if($('#x-incl').checked){const t=xTaxesIncl(paid);$('#xl0-s').value=t.sub;$('#xl0-p').value=t.tps;$('#xl0-q').value=t.tvq;}else{$('#xl0-s').value=paid;$('#xl0-p').value='';$('#xl0-q').value='';}
 }
+const xFocus=sel=>{const el=$(sel);if(el&&el.focus)el.focus();};
+function xKey(e){
+  if(!$('#x-n'))return;const t=e.target||{},id=t.id||'';
+  if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();const b=document.querySelector(e.shiftKey?'[data-act="saveexpnext"]':'[data-act="saveexp"]');if(b&&b.click)b.click();return;}
+  const xm=!!(t.classList&&t.classList.contains&&t.classList.contains('xm'));
+  if(xm){if(e.key==='Enter'||e.key===' '){e.preventDefault();A.xpick(t.dataset.id);}
+    else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const l=[...document.querySelectorAll('.xm')],n=l[l.indexOf(t)+(e.key==='ArrowDown'?1:-1)];if(n&&n.focus)n.focus();}return;}
+  if(id==='x-paid'&&(e.key==='ArrowDown'||e.key==='Enter')){e.preventDefault();const f=document.querySelector('.xm');if(f&&f.focus)f.focus();else xFocus('#x-vendor');return;}
+  if(/^xl\d+-c$/.test(id)&&e.key==='Enter'){e.preventDefault();xFocus('#'+id.replace(/-c$/,'-s'));return;}
+  if(/^xl\d+-q$/.test(id)&&e.key==='Enter'){e.preventDefault();xFocus('[data-act="saveexp"]');return;}
+}
+document.addEventListener('keydown',xKey);
 function xCheck(){const el=$('#x-chk');if(!el)return;const f=xReadForm(),tot=rd(f.lines.reduce((a,l)=>a+l.sub+l.tps+l.tvq,0));
   el.innerHTML=f.paid?(Math.abs(tot-f.paid)<0.015?`<span style="color:#1b7a3a">✔ Total des lignes ${money(tot)} = montant payé</span>`:`<span style="color:#b3261e">⚠ Total des lignes ${money(tot)} ≠ montant payé ${money(f.paid)}</span>`):`Total des lignes: ${money(tot)}`;}
 function expCsv(){
@@ -1780,19 +1795,19 @@ const A={
     DB.quotes.push({id:uid('q'),clientId:c.id,title:(notes.split('\n')[0]||'Nouvelle demande').slice(0,70),status:st,eventDate:$('#l-ev').value,eventEnd:'',activities:'',amount:null,
       sentDate:'',followUpDate:st==='piste'?addDays(today(),+S().followUpDays):'',followUps:0,invoiceNo:'',notes,source:$('#l-src').value,created:today()});
     save();closeModal();go('leads');toast('Lead créé');},
-  newexp(){expForm({id:uid('x'),kind:'dep',date:today(),dateOk:false,vendor:'',invoiceNo:'',lines:[{cat:'',desc:'',sub:0,tps:0,tvq:0}],pay:'',card:'',desc:'',receipt:'',src:'Manuel',incl:true},true);},
+  newexp(){expForm({id:uid('x'),kind:'dep',date:today(),dateOk:false,vendor:'',invoiceNo:'',lines:[{cat:'',desc:'',sub:0,tps:0,tvq:0}],pay:'',card:'',desc:'',receipt:'',src:'Manuel',incl:true},true);setTimeout(()=>xFocus('#x-paid'),40);},
   editexp(id){const x=DB.expenses.find(e=>e.id===id);if(x)expForm(Object.assign({},x,{paid:x.total,incl:false}),false);},
   xaddline(){const f=xReadForm();f.lines.push({cat:'',desc:'',sub:0,tps:0,tvq:0});xRerender(f);},
   xdelline(i){const f=xReadForm();if(f.lines.length>1)f.lines.splice(+i,1);xRerender(f);},
   xtaxes(){const f=xReadForm(),S1=f.lines.reduce((a,l)=>a+l.sub,0),T=rd(S1*0.05),Q=rd(S1*0.09975);let t=0,q=0;
     f.lines.forEach((l,i)=>{const last=i===f.lines.length-1;l.tps=last?rd(T-t):rd(l.sub*0.05);l.tvq=last?rd(Q-q):rd(l.sub*0.09975);t+=l.tps;q+=l.tvq;});f.incl=false;xRerender(f);},
   xnotax(){const f=xReadForm();f.lines.forEach(l=>{l.tps=0;l.tvq=0;});f.incl=false;xRerender(f);},
-  xpick(sig){const t=DB.bank.find(b=>b.sig===sig);if(!t)return;const f=xReadForm();f.bankSig=sig;f.vendor=f.vendor||vendorFromDesc(t.desc);if(!f.vendor||f.vendor===vendorFromDesc(t.desc)||true)f.vendor=vendorFromDesc(t.desc);
+  xpick(sig){const t=DB.bank.find(b=>b.sig===sig);if(!t)return;const f=xReadForm();f.bankSig=sig;f.vendor=vendorFromBank(t);if(bankCity(t)&&!f.placeText)f.placeText=bankCity(t);
     f.date=t.date;f.dateOk=true;f.pay=/visa/i.test(t.src)?'carte':'comptant';f.card=t.card||'';f.paid=Math.abs(t.amount);f.kind=t.amount>0?'rev':'dep';
     if(f.lines.length===1&&!f.lines[0].sub){const q=f.incl?xTaxesIncl(f.paid):{sub:f.paid,tps:0,tvq:0};Object.assign(f.lines[0],q);}
-    xRerender(f);setTimeout(()=>{const c=$('#xl0-c');if(c)c.focus();},50);},
+    xRerender(f);setTimeout(()=>xFocus('#xl0-c'),40);},
   xunpick(){const f=xReadForm();f.bankSig='';xRerender(f);},
-  bankadd(sig){const t=DB.bank.find(b=>b.sig===sig);if(!t)return;expForm({id:uid('x'),kind:t.amount>0?'rev':'dep',date:t.date,dateOk:true,vendor:vendorFromDesc(t.desc),invoiceNo:'',lines:[Object.assign({cat:'',desc:''},xTaxesIncl(Math.abs(t.amount)))],pay:/visa/i.test(t.src)?'carte':'comptant',card:t.card||'',desc:'',paid:Math.abs(t.amount),incl:true,bankSig:sig,src:'Manuel'},true);},
+  bankadd(sig){const t=DB.bank.find(b=>b.sig===sig);if(!t)return;expForm({id:uid('x'),kind:t.amount>0?'rev':'dep',date:t.date,dateOk:true,vendor:vendorFromBank(t),place:bankCity(t)?{text:bankCity(t)}:null,invoiceNo:'',lines:[Object.assign({cat:'',desc:''},xTaxesIncl(Math.abs(t.amount)))],pay:/visa/i.test(t.src)?'carte':'comptant',card:t.card||'',desc:'',paid:Math.abs(t.amount),incl:true,bankSig:sig,src:'Manuel'},true);setTimeout(()=>xFocus('#xl0-c'),40);},
   banknone(sig){const t=DB.bank.find(b=>b.sig===sig);if(t){t.expId=t.expId==='__none'?'':'__none';save();render();}},
   saveexp(id,el){return xSave(id,el.dataset.new==='1',false);},
   saveexpnext(id,el){return xSave(XF.id,true,true);},
