@@ -157,8 +157,8 @@ a.lnk{color:var(--blue);cursor:pointer}
 // Chaque sauvegarde = un commit (auteur = la personne) + une ligne dans history/AAAA-MM.jsonl.
 const REPO='CarlUpright/mg-booking-data', GH='https://api.github.com';
 const LSK={user:'mgbooking.user',token:'mgbooking.token',pend:'mgbooking.pendingHistory'};
-const COLS={clients:{key:'id',type:'client'},quotes:{key:'id',type:'soumission'},invoices:{key:'no',type:'facture'},tasks:{key:'id',type:'tâche'},tours:{key:'id',type:'tournée'}};
-function normDB(db){db.tasks=db.tasks||[];db.tours=db.tours||[];db.clients=db.clients||[];db.quotes=db.quotes||[];db.invoices=db.invoices||[];db.settings=db.settings||{};db.settings.company=db.settings.company||{};
+const COLS={clients:{key:'id',type:'client'},quotes:{key:'id',type:'soumission'},invoices:{key:'no',type:'facture'},tasks:{key:'id',type:'tâche'},tours:{key:'id',type:'tournée'},expenses:{key:'id',type:'dépense'}};
+function normDB(db){db.expenses=db.expenses||[];db.tasks=db.tasks||[];db.tours=db.tours||[];db.clients=db.clients||[];db.quotes=db.quotes||[];db.invoices=db.invoices||[];db.settings=db.settings||{};db.settings.company=db.settings.company||{};
   db.clients.forEach(c=>{c.locations=c.locations||[];c.contacts=c.contacts||[];c.aliases=c.aliases||[];});return db;}
 let DB=null, SHA=null, ETAG=null, SERVER=null, USER=localStorage.getItem(LSK.user)||'', TOKEN=localStorage.getItem(LSK.token)||'';
 let dirty=0, saving=false, saveTimer=null, retryTimer=null, labels=[], CUR_ACT='', lastSavedAt='', saveState='ok', saveErr='', HIST=null, HISTMONTHS=2, loginErr='';
@@ -205,6 +205,7 @@ const hasChanges=ch=>ch.settings||Object.keys(COLS).some(c=>ch[c].up.length||ch[
 const trunc=v=>{let s=typeof v==='string'?v:JSON.stringify(v);if(s===undefined)s='';return s.length>240?s.slice(0,240)+'…':s;};
 function entLabel(db,c,e){
   if(c==='clients')return e.name;
+  if(c==='expenses')return `${e.date} ${e.vendor}${e.kind==='rev'?' (revenu)':''} ${Number(e.total||0).toFixed(2)} $`;
   if(c==='tasks'||c==='tours')return c==='tasks'?e.title:e.name;
   const cl=(db.clients||[]).find(x=>x.id===e.clientId);const cn=cl?cl.name:'?';
   return c==='quotes'?`${e.title} — ${cn}`:`${e.no} — ${cn}`;
@@ -376,7 +377,7 @@ const hav=(a,b,c,d)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b),h=Math
 const kmHome=l=>{const h=S().home;return l.lat==null||!h?null:hav(h.lat,h.lng,l.lat,l.lng);};
 
 /* ====================== navigation ====================== */
-const TABS=[['today','Aujourd\'hui'],['calendar','Calendrier'],['leads','Leads'],['quotes','Soumissions'],['clients','Clients'],['invoices','Factures'],['tasks','À faire'],['history','Historique'],['settings','Réglages']];
+const TABS=[['today','Aujourd\'hui'],['calendar','Calendrier'],['leads','Leads'],['quotes','Soumissions'],['clients','Clients'],['invoices','Factures'],['tasks','À faire'],['expenses','Dépenses'],['results','Résultats'],['history','Historique'],['settings','Réglages']];
 let view='today', clientId=null, qFilter='open', cSearch='', cCat='manettes', iFilter='all', iSearch='';
 let cMode='list', cCity='', cRadius='', cNoAddr=false, tState='open', tCat='', MAP=null, geoBusy=false, geoMsg='';
 function go(v,id){view=v;clientId=id||null;location.hash=id?`${v}/${id}`:v;render();window.scrollTo(0,0);}
@@ -388,9 +389,10 @@ function renderNav(){
 function render(){
   if(!DB){ $('#nav').innerHTML=''; $('#app').innerHTML=(TOKEN&&USER)?`<p class="sub" style="padding:30px">${loginErr?`<span class="err-msg">${esc(loginErr)}</span><br>`:'Chargement des données…'}${loginErr?'<br><button data-act="logout">Se reconnecter</button>':''}</p>`:vLogin(); return; }
   if(MAP){try{MAP.remove();}catch(e){}MAP=null;}
-  renderNav(); const f={today:vToday,leads:vLeads,quotes:vQuotes,clients:vClients,invoices:vInvoices,tasks:vTasks,history:vHistory,settings:vSettings,edit:vEdit,tour:vTour,calendar:vCalendar}[view]||vToday; $('#app').innerHTML=f();
+  renderNav(); const f={today:vToday,leads:vLeads,quotes:vQuotes,clients:vClients,invoices:vInvoices,tasks:vTasks,expenses:vExpenses,results:vResults,history:vHistory,settings:vSettings,edit:vEdit,tour:vTour,calendar:vCalendar}[view]||vToday; $('#app').innerHTML=f();
   $('#btnUser').textContent='👤 '+(USER||'?');
   if(view==='clients'&&!clientId&&cMode==='map')drawMap();
+  if(view==='expenses'&&xMode==='map')drawExpMap();
   if(view==='tour'&&TD)drawStopsMap('tdmap',tdStops());
   if(view==='edit'&&ED&&ED.tourId)drawTourMapFor(ED.tourId,'qmap');
 }
@@ -642,13 +644,13 @@ const STG={lead:['Lead','#6b7280','#eef0f3'],hold:['Soumission (hold)','#b86e00'
 function calEvents(){
   const ev=[];
   DB.invoices.filter(i=>!i.void&&i.eventDate).forEach(i=>{const c=client(i.clientId),paid=invStatus(i)==='Paid';
-    ev.push({key:'i:'+i.no,stage:'facture',date:i.eventDate,end:(i.event&&i.event.dateEnd)||'',title:(c?c.name:i.billedAs),sub:`${i.no} · ${money(i.total)}${paid?' · payée':' · à recevoir'}`,city:(i.event&&i.event.city)||(i.billTo&&i.billTo.city)||'',paid});});
+    ev.push({key:'i:'+i.no,stage:'facture',date:i.eventDate,end:(i.event&&i.event.dateEnd)||'',title:(c?c.name:i.billedAs),sub:`${i.no} · ${money(i.total)}${paid?' · payée':' · à recevoir'}`,city:(i.event&&i.event.city)||(i.billTo&&i.billTo.city)||'',paid,cid:i.clientId});});
   DB.quotes.forEach(q=>{
     if(q.invoiceNo&&DB.invoices.some(i=>i.no===q.invoiceNo&&!i.void&&i.eventDate))return;   // déjà affichée via sa facture
     const date=q.eventDate||(q.event&&q.event.date);if(!date)return;
     let stage;if(q.status==='piste'||q.status==='a_envoyer')stage='lead';else if(q.status==='envoyee')stage='hold';else if(q.status==='acceptee')stage=q.invoiceNo?'facture':'confirme';else return;
     const c=client(q.clientId);
-    ev.push({key:'q:'+q.id,stage,date,end:q.eventEnd||(q.event&&q.event.dateEnd)||'',title:c?c.name:q.title,sub:`${q.title}${q.total?' · '+money(q.total):''}${qExpired(q)?' · validité dépassée':''}`,city:(q.event&&q.event.city)||'',exp:qExpired(q)});});
+    ev.push({key:'q:'+q.id,stage,date,end:q.eventEnd||(q.event&&q.event.dateEnd)||'',title:c?c.name:q.title,sub:`${q.title}${q.total?' · '+money(q.total):''}${qExpired(q)?' · validité dépassée':''}`,city:(q.event&&q.event.city)||'',exp:qExpired(q),cid:q.clientId});});
   return ev;
 }
 function calByDay(ev){const m={};ev.forEach(e=>{let d=e.date;const end=e.end&&e.end>e.date?e.end:e.date;for(let n=0;n<31&&d<=end;n++){(m[d]=m[d]||[]).push(e);d=addDays(d,1);}});return m;}
@@ -728,6 +730,163 @@ function taskForm(x,isNew){
   <div class="two"><div><label>Échéance</label><input type="date" id="k-due" value="${x.due||''}"></div><div><label>Lié à un client (optionnel)</label><select id="k-cl"><option value="">—</option>${clientOptions(x.linked)}</select></div></div>
   <label>Notes</label><textarea id="k-notes" rows="4">${esc(x.notes)}</textarea>
   <div class="foot">${isNew?'':`<button class="ghost" data-act="deltask" data-id="${x.id}">Supprimer</button>`}<button data-act="close">Annuler</button><button class="pri" data-act="savetask" data-id="${x.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
+}
+
+
+/* ====================== dépenses, revenus et état des résultats ====================== */
+// Une dépense/revenu = en-tête + lignes [{cat, desc, sub, tps, tvq, est}]. Catégories = celles de Finance D (A: animation, M: maison).
+const X_A=['Achats (matériaux / pièces / produits)','Assurances auto / véhicule','Construction du matériel (matériaux)','Droits, licences, permis, logiciels','Entretien et réparation auto / véhicule','Essence (Gaz)','Formation professionnelle','Frais de représentation resto / cadeaux / PR','Frais de transport et livraison','Frais de voyage professionnels','Immobilisation (équipement)','Location auto / véhicule','Services, sous-traitance, consultants','Stationnement','Uniforme, linge, vêtement, etc.'];
+const X_M=['Achats (matériaux, pièces, produits)','Assurances','Électricité et chauffage','Entretien et réparation maison','Impôts fonciers / taxes municipales','Intérêts sur prêt','Internet pour les locataires',"Location d'équipement / outils",'Services'];
+const X_CATS=[...X_A.map(c=>'A: '+c),...X_M.map(c=>'M: '+c),'Honoraires professionnels','Inconnu (?) autres','Personnel','Poste et papeterie (matériel de bureau)','Publicité (promotion, marketing, etc.)','Télécommunication (Internet, Cellulaire, etc.)'];
+const X_REV=['Animation: manettesGEANTES','Animation: Musicien','Location'];
+const X_NOTAX=c=>/^M:/.test(c)||c==='Personnel'||/^Inconnu/.test(c)||c==='Location'; // taxes non récupérables
+const X_GRP=c=>/^M:|^Location$/.test(c)?'Maison en location':c==='Personnel'?'Personnel':/^Animation: Musicien/.test(c)?'Musique':'Animation';
+let xMode='list', xSort='desc', xShowEv=true, xYear=String(new Date().getFullYear()), xKind='', xCat='', xTodo='', xQ='', xLimit=150, rYear=String(new Date().getFullYear()), rSrc='auto';
+const xAlloc=c=>{const v=(S().alloc||{})[c];return v==null||v===''?100:+v;}; // % déductible par catégorie (déjà appliqué dans les rapports)
+const rd=n=>Math.round((+n||0)*100)/100;
+const xLines=e=>e.lines&&e.lines.length?e.lines:[{cat:'',sub:+e.sub||0,tps:+e.tps||0,tvq:+e.tvq||0}];
+const xCatList=k=>k==='rev'?X_REV:[...new Set([...X_CATS,...DB.expenses.filter(e=>e.kind!=='rev').flatMap(e=>xLines(e).map(l=>l.cat))].filter(Boolean))];
+const xYears=()=>[...new Set(DB.expenses.map(e=>e.date.slice(0,4)).concat(DB.invoices.map(i=>(i.date||'').slice(0,4)),[String(new Date().getFullYear())]))].filter(Boolean).sort().reverse();
+function xFiltered(){const q=xQ.trim().toLowerCase();
+  return DB.expenses.filter(e=>(!xYear||e.date.startsWith(xYear))&&(!xKind||e.kind===xKind)&&(!xCat||xLines(e).some(l=>l.cat===xCat))
+    &&(!xTodo||(xTodo==='date'?!e.dateOk:xTodo==='est'?xLines(e).some(l=>l.est):xTodo==='nofac'?(e.kind==='dep'&&!e.invoiceNo):xTodo==='norecu'?(e.kind==='dep'&&!e.receipt):xTodo==='noplace'?(e.kind==='dep'&&!(e.place&&e.place.text)):xTodo==='nowhy'?(e.kind==='dep'&&!e.why):true))
+    &&(!q||[e.vendor,e.desc,e.invoiceNo,xLines(e).map(l=>l.cat+' '+(l.desc||'')).join(' ')].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));}
+// revenus d'une année: saisis (Finance D / manuels) ou factures de l'outil
+const rUseInv=y=>rSrc==='inv'||(rSrc==='auto'&&+y>=2026);
+const invCat=i=>{const c=client(i.clientId);return c&&c.category==='musique'?'Animation: Musicien':'Animation: manettesGEANTES';};
+function rRows(y){ // lignes normalisées {kind,date,cat,sub,tps,tvq}
+  const out=[];const inY=d=>!y||(d||'').startsWith(y);
+  for(const e of DB.expenses){if(!inY(e.date))continue;if(e.kind==='rev'&&rUseInv(y||'2026'))continue;
+    for(const l of xLines(e)){const f=e.kind==='dep'?xAlloc(l.cat)/100:1;out.push({kind:e.kind,date:e.date,cat:l.cat||'(sans catégorie)',sub:(+l.sub||0)*f,tps:(+l.tps||0)*f,tvq:(+l.tvq||0)*f,gross:+l.sub||0,est:!!l.est});}}
+  if(rUseInv(y||'2026'))for(const i of DB.invoices){if(i.status==='Void'||!inY(i.date))continue;const tps=+i.tps||0,tvq=+i.tvq||0;out.push({kind:'rev',date:i.date,cat:invCat(i),sub:rd((+i.total||0)-tps-tvq),tps,tvq,gross:0});}
+  return out;}
+const rSum=(rows,k)=>rows.filter(r=>r.kind===k).reduce((a,r)=>a+r.sub,0);
+function rByCat(rows,k){const m={};for(const r of rows)if(r.kind===k)m[r.cat]=(m[r.cat]||0)+r.sub;return Object.entries(m).sort((a,b)=>k==='rev'?X_REV.indexOf(a[0])-X_REV.indexOf(b[0]):a[0].localeCompare(b[0],'fr'));}
+function rTaxes(rows){const q=[0,1,2,3].map(()=>({rt:0,rq:0,dt:0,dq:0,nt:0,nq:0}));
+  for(const r of rows){const m=Math.min(3,Math.floor((+r.date.slice(5,7)-1)/3)),o=q[m];
+    if(r.kind==='rev'){if(!X_NOTAX(r.cat)){o.rt+=r.tps;o.rq+=r.tvq;}}else if(X_NOTAX(r.cat)){o.nt+=r.tps;o.nq+=r.tvq;}else{o.dt+=r.tps;o.dq+=r.tvq;}}
+  return q;}
+function resultsHTML(y,forPrint){
+  const rows=rRows(y),rev=rByCat(rows,'rev'),dep=rByCat(rows,'dep'),R=rSum(rows,'rev'),D=rSum(rows,'dep'),m=n=>money(rd(n));
+  const grp={};for(const r of rows){const g=X_GRP(r.cat);grp[g]=grp[g]||{rev:0,dep:0};grp[g][r.kind]+=r.sub;}
+  const t=rTaxes(rows),T=t.reduce((a,o)=>{for(const k in o)a[k]=(a[k]||0)+o[k];return a;},{});
+  const per=y?`Du 1 janvier ${y} au 31 décembre ${y}`:'Toutes les années';
+  const row=(a,b,link)=>`<tr><td>${link?`<a class="lnk" data-act="rcat" data-id="${esc(a)}">${esc(a)}</a>`:esc(a)}</td><td class="num">${m(b)}</td></tr>`;
+  return `<div class="card" id="rpt"><h3 style="margin:0">État des résultats — ${esc(S().company&&S().company.name||'ManettesGÉANTES')}</h3><div class="hint">${per} · montants hors taxes${rSrc!=='auto'||true?` · revenus: ${rUseInv(y||'2026')?'factures de l\'outil':'revenus saisis'}`:''}</div>
+  <table class="tbl"><tr><th colspan="2" style="text-align:left">Revenus</th></tr>${rev.map(([c,v])=>row(c,v,!forPrint)).join('')||'<tr><td colspan="2">—</td></tr>'}<tr><td><b>Total des revenus</b></td><td class="num"><b>${m(R)}</b></td></tr>
+  <tr><th colspan="2" style="text-align:left;padding-top:14px">Dépenses</th></tr>${dep.map(([c,v])=>{const lab=esc(c)+(xAlloc(c)<100?` (${xAlloc(c)} %)`:'');return `<tr><td>${forPrint?lab:`<a class="lnk" data-act="rcat" data-id="${esc(c)}">${lab}</a>`}</td><td class="num">${m(v)}</td></tr>`;}).join('')}
+  <tr><td><b>Total des dépenses</b></td><td class="num"><b>${m(D)}</b></td></tr>
+  <tr><td><b>Résultat net</b> (${m(R)} − ${m(D)})</td><td class="num"><b style="color:${R-D<0?'#b3261e':'#1b7a3a'}">${m(R-D)}</b></td></tr></table>
+  <p class="hint">Selon les normes comptables, l'état des résultats présente le total hors taxes de chaque catégorie. Les catégories dont le pourcentage alloué est inférieur à 100 % sont déjà calculées: ne recalcule pas les déductions.</p>
+  <h4>Par activité (pour ton calcul)</h4><table class="tbl"><tr><th style="text-align:left">Activité</th><th class="num">Revenus</th><th class="num">Dépenses</th><th class="num">Résultat</th></tr>${Object.entries(grp).map(([g,v])=>`<tr><td>${g}</td><td class="num">${m(v.rev)}</td><td class="num">${m(v.dep)}</td><td class="num">${m(v.rev-v.dep)}</td></tr>`).join('')}</table>
+  <p class="hint">Les dépenses « A: » sont communes à la musique et aux manettes, elles restent donc sous « Animation ».</p>
+  <h4>TPS / TVQ (pour la déclaration)</h4><table class="tbl"><tr><th style="text-align:left"></th><th class="num">TPS perçue</th><th class="num">TPS récupérable</th><th class="num">TVQ perçue</th><th class="num">TVQ récupérable</th><th class="num">Taxes non récupérables</th></tr>
+  ${t.map((o,i)=>`<tr><td>T${i+1}</td><td class="num">${m(o.rt)}</td><td class="num">${m(o.dt)}</td><td class="num">${m(o.rq)}</td><td class="num">${m(o.dq)}</td><td class="num">${m(o.nt+o.nq)}</td></tr>`).join('')}
+  <tr><td><b>Année</b></td><td class="num"><b>${m(T.rt)}</b></td><td class="num"><b>${m(T.dt)}</b></td><td class="num"><b>${m(T.rq)}</b></td><td class="num"><b>${m(T.dq)}</b></td><td class="num"><b>${m(T.nt+T.nq)}</b></td></tr>
+  <tr><td colspan="6">À remettre: TPS ${m(T.rt-T.dt)} · TVQ ${m(T.rq-T.dq)}</td></tr></table>
+  <div class="hint">Généré le ${fd(today())} par ${esc(USER||'')}${rows.some(r=>r.est)?' · certaines factures à plusieurs catégories ont une répartition estimée (à parts égales)':''}</div></div>`;
+}
+function vResults(){
+  const opt=(v,t,c)=>`<option value="${v}" ${v===c?'selected':''}>${esc(t)}</option>`;
+  const used=[...new Set(DB.expenses.filter(e=>e.kind==='dep').flatMap(e=>xLines(e).map(l=>l.cat)))].filter(Boolean).sort((a,b)=>a.localeCompare(b,'fr'));
+  return `<h2>État des résultats</h2><p class="sub">Même présentation que ton logiciel actuel, pour ton comptable.</p>
+  <div class="bar"><select data-set="rYear">${xYears().map(y=>opt(y,y,rYear)).join('')}</select>
+  <select data-set="rSrc">${opt('auto','Revenus: automatique (factures dès 2026)',rSrc)}${opt('rec','Revenus saisis / importés',rSrc)}${opt('inv','Revenus: factures de l\'outil',rSrc)}</select>
+  <button class="pri" data-act="rprint">Imprimer / PDF</button><button data-act="rcsv">Exporter CSV</button></div>
+  ${resultsHTML(rYear,false)}
+  <details class="card"><summary><b>Pourcentage déductible par catégorie</b></summary><p class="hint">Ex.: Essence à 50 % si seulement la moitié est déductible. 100 % par défaut. Le pourcentage s'applique au montant et aux taxes dans les rapports (les factures gardent leurs vrais montants).</p>
+  <table class="tbl">${used.map(c=>`<tr><td>${esc(c)}</td><td class="num"><input style="width:70px" inputmode="numeric" data-alloc="${esc(c)}" value="${xAlloc(c)}"> %</td></tr>`).join('')}</table></details>`;
+}
+function rCsv(y){
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"',f=n=>String(rd(n)).replace('.',','),rows=rRows(y),out=[[`État des résultats ${y||'toutes les années'}`,'Hors taxes'],[],['Revenus','']];
+  rByCat(rows,'rev').forEach(([c,v])=>out.push([c,f(v)]));out.push(['Total des revenus',f(rSum(rows,'rev'))],[],['Dépenses','']);
+  rByCat(rows,'dep').forEach(([c,v])=>out.push([c+(xAlloc(c)<100?` (${xAlloc(c)} %)`:''),f(v)]));out.push(['Total des dépenses',f(rSum(rows,'dep'))],['Résultat net',f(rSum(rows,'rev')-rSum(rows,'dep'))]);
+  return '\ufeff'+out.map(r=>r.map(q).join(';')).join('\r\n');}
+const dayDiff=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
+const STG_X=['hold','confirme','facture'];
+function xEvAround(date,n){return calEvents().filter(ev=>STG_X.includes(ev.stage)&&dayDiff(date,ev.date)>=-n&&dayDiff(date,(ev.end&&ev.end>ev.date)?ev.end:ev.date)<=n);}
+function xCtx(e){const same=xEvAround(e.date,0);const linked=e.ctx?calEvents().find(v=>v.key===e.ctx):null;return{same,linked,all:linked&&!same.some(v=>v.key===linked.key)?[linked,...same]:same};}
+const xEvTxt=v=>`${esc(v.title)} <span class="hint">${esc(v.sub||'')}${v.city?' · '+esc(v.city):''}</span>`;
+function xRow(e){const cx=xCtx(e);return `<div class="tk" data-act="editexp" data-id="${e.id}" style="cursor:pointer"><div class="main"><div class="t">${esc(e.vendor)}</div>
+   <div class="d">${fd(e.date)}${e.dateOk?'':' <span class="tag t-normale" title="Date à confirmer avec le relevé de carte">date ?</span>'}${e.invoiceNo?' · #'+esc(e.invoiceNo):''}${e.card?' · carte '+esc(e.card):''}${e.receipt?' · 📎':''}${e.place&&e.place.text?' · 📍 '+esc(e.place.text):''}${e.desc?' · '+esc(e.desc):''}</div>
+   <div class="d">${xLines(e).map(x=>esc(x.cat||'(sans catégorie)')+(x.est?' ≈':'')+(xLines(e).length>1?' '+money(x.sub):'')).join(' + ')}</div>
+   ${e.why?`<div class="d">💬 <b>${esc(e.why)}</b></div>`:''}${cx.all.length?`<div class="d">📅 ${cx.all.map(xEvTxt).join(' · ')}${e.ctx&&!e.why?'':''}</div>`:(e.kind==='dep'&&!e.why?'<div class="d" style="color:var(--mut)">Aucun événement ce jour-là: ajoute une raison si utile.</div>':'')}</div>
+   <div style="text-align:right;white-space:nowrap;font-weight:600;color:${e.kind==='rev'?'#1b7a3a':'inherit'}">${e.kind==='rev'?'+':''}${money(e.total)}<div class="hint">${(+e.tps||+e.tvq)?'TPS '+money(e.tps)+' · TVQ '+money(e.tvq):'sans taxes'}</div></div></div>`;}
+function xJournal(l){ // jour par jour, avec les événements du calendrier de la journée
+  const days={};l.forEach(e=>(days[e.date]=days[e.date]||[]).push(e));
+  const ds=Object.keys(days).sort();if(xSort==='desc')ds.reverse();
+  return ds.map(d=>{const ev=xEvAround(d,0),tot=days[d].filter(e=>e.kind==='dep').reduce((a,e)=>a+e.total,0);
+    return `<div style="margin:14px 0 4px;padding:6px 10px;background:#f1f3f7;border-radius:6px"><b>${fdLong(d)}</b>${tot?` <span class="hint">· dépensé ${money(rd(tot))}</span>`:''}
+    ${ev.length?`<div class="d">📅 ${ev.map(xEvTxt).join(' · ')}</div>`:'<div class="hint">Aucun événement au calendrier</div>'}</div>${days[d].map(xRow).join('')}`;}).join('')||'<div class="empty">Rien pour ces filtres.</div>';}
+function vExpenses(){
+  const l=xFiltered();if(xSort==='asc')l.reverse();
+  const opt=(v,t,c)=>`<option value="${v}" ${v===c?'selected':''}>${esc(t)}</option>`;
+  let rv=0,dp=0;for(const e of l)for(const x of xLines(e)){if(e.kind==='rev')rv+=+x.sub||0;else dp+=+x.sub||0;}
+  const todo={date:DB.expenses.filter(e=>!e.dateOk).length,est:DB.expenses.filter(e=>xLines(e).some(x=>x.est)).length,noplace:DB.expenses.filter(e=>e.kind==='dep'&&(!e.place||!e.place.text)).length};
+  const placed=l.filter(e=>e.place&&e.place.lat!=null).length,unplaced=l.filter(e=>e.place&&e.place.text&&e.place.lat==null&&!e.place.fail).length;
+  const body=xMode==='map'?`<div id="map"></div><p class="hint"><b>${placed}</b> reçu(s) sur la carte. ${unplaced?`<b>${unplaced}</b> adresse(s) à placer: <button class="pri" data-act="xgeo" ${geoBusy?'disabled':''}>Placer sur la carte</button> <span class="d">(chaque adresse est envoyée une seule fois à OpenStreetMap)</span>`:''} ${l.filter(e=>!e.place||!e.place.text).length?`· ${l.filter(e=>!e.place||!e.place.text).length} sans lieu (ajoute le lieu dans la fiche).`:''} <label><input type="checkbox" data-set="xShowEv" ${xShowEv?'checked':''}> montrer aussi les événements (carrés bleus)</label> <span id="geoMsg">${esc(geoMsg)}</span></p>`
+    :xMode==='journal'?`<div class="card">${xJournal(l)}</div>`
+    :`<div class="card"><b>${l.length} ligne(s)</b>${l.slice(0,xLimit).map(xRow).join('')||'<div class="empty">Rien pour ces filtres.</div>'}${l.length>xLimit?`<div style="text-align:center;padding:10px"><button data-act="xmore">Voir plus (${l.length-xLimit})</button></div>`:''}</div>`;
+  return `<h2>Dépenses et revenus</h2><p class="sub">Une facture peut avoir plusieurs lignes, chacune avec sa catégorie (A: animation, M: maison). Voir l'<a class="lnk" data-go="results">état des résultats</a>.</p>
+  <div class="bar"><select data-set="xMode">${opt('list','Liste',xMode)}${opt('journal','Journal (jour par jour + calendrier)',xMode)}${opt('map','Carte',xMode)}</select>
+  <select data-set="xSort">${opt('desc','Plus récent d\'abord',xSort)}${opt('asc','Chronologique (plus ancien d\'abord)',xSort)}</select>
+  <select data-set="xYear"><option value="">Toutes les années</option>${xYears().map(y=>opt(y,y,xYear)).join('')}</select>
+  <select data-set="xKind"><option value="">Dépenses + revenus</option>${opt('dep','Dépenses seulement',xKind)}${opt('rev','Revenus seulement',xKind)}</select>
+  <select data-set="xCat"><option value="">Toutes les catégories</option>${[...X_REV,...xCatList('dep')].map(c=>opt(c,c,xCat)).join('')}</select>
+  <select data-set="xTodo"><option value="">Tout</option>${opt('date','Date à confirmer ('+todo.date+')',xTodo)}${opt('est','Répartition estimée ('+todo.est+')',xTodo)}${opt('nofac','Sans no de facture',xTodo)}${opt('norecu','Sans reçu',xTodo)}${opt('noplace','Sans lieu ('+todo.noplace+')',xTodo)}${opt('nowhy','Sans raison',xTodo)}</select>
+  <input data-set="xQ" value="${esc(xQ)}" placeholder="Rechercher…"><button class="pri" data-act="newexp">+ Dépense / revenu</button><button data-act="expcsv">Exporter CSV</button></div>
+  <div class="grid"><div class="card"><b>Revenus</b><div class="big">${money(rd(rv))}</div></div><div class="card"><b>Dépenses</b><div class="big">${money(rd(dp))}</div></div><div class="card"><b>Résultat</b><div class="big" style="color:${rv-dp<0?'#b3261e':'#1b7a3a'}">${money(rd(rv-dp))}</div></div></div>${body}`;
+}
+const X_COLOR=g=>g==='Maison en location'?'#6b7280':g==='Personnel'?'#2563eb':g==='Musique'?'#7c3aed':'#E30613';
+function drawExpMap(){
+  const el=document.getElementById('map');if(!el)return;
+  if(!window.L){el.innerHTML='<p class="sub" style="padding:20px">La carte n\'a pas pu se charger (bibliothèque indisponible).</p>';return;}
+  const h=S().home||{lat:46.09,lng:-71.3};MAP=L.map(el).setView([h.lat,h.lng],7);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© les contributeurs d\'<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(MAP);
+  const pts=[];
+  xFiltered().forEach(e=>{const pl=e.place;if(!pl||pl.lat==null)return;const cx=xCtx(e),g=X_GRP(xLines(e)[0].cat||''),col=X_COLOR(g);
+    const ic=L.divIcon({className:'',html:`<div style="width:16px;height:16px;border-radius:50%;background:${col};border:2px solid #fff;box-shadow:0 0 3px #0008"></div>`,iconSize:[16,16],iconAnchor:[8,8]});
+    L.marker([pl.lat,pl.lng],{icon:ic}).addTo(MAP).bindPopup(`<b>${esc(e.vendor)}</b><br>${fd(e.date)} · ${money(e.total)}<br>${esc(xLines(e).map(x=>x.cat).join(' + '))}${e.why?`<br>💬 <b>${esc(e.why)}</b>`:''}${cx.all.length?`<br>📅 ${cx.all.map(xEvTxt).join('<br>📅 ')}`:'<br><i>Aucun événement ce jour-là</i>'}<br><a class="lnk" data-act="editexp" data-id="${e.id}">Ouvrir / modifier</a>`);pts.push([pl.lat,pl.lng]);});
+  if(xShowEv){const seen=new Set();calEvents().filter(v=>STG_X.includes(v.stage)&&(!xYear||v.date.startsWith(xYear))).forEach(v=>{const c=client(v.cid),loc=c&&c.locations.find(x=>x.lat!=null);if(!loc||seen.has(v.key))return;seen.add(v.key);
+    L.marker([loc.lat,loc.lng],{icon:L.divIcon({className:'',html:'<div style="width:13px;height:13px;background:#1b5fd0;border:2px solid #fff;box-shadow:0 0 3px #0008"></div>',iconSize:[13,13],iconAnchor:[6,6]})}).addTo(MAP).bindPopup(`<b>📅 ${esc(v.title)}</b><br>${fd(v.date)}<br>${esc(v.sub||'')}`);});}
+  if(h.lat)L.circleMarker([h.lat,h.lng],{radius:7,color:'#E30613',fillColor:'#fff',fillOpacity:.9}).addTo(MAP).bindTooltip(h.label||'Maison');
+  if(pts.length)MAP.fitBounds(pts,{padding:[30,30],maxZoom:12});
+}
+async function geocodeExp(){
+  if(geoBusy)return;geoBusy=true;const todo=DB.expenses.filter(e=>e.place&&e.place.text&&e.place.lat==null&&!e.place.fail);let ok=0,fail=0,stop=false;
+  const cache={};DB.expenses.forEach(e=>{if(e.place&&e.place.lat!=null)cache[e.place.text]=e.place;});
+  for(let i=0;i<todo.length;i++){const e=todo[i];setGeoMsg(`Placement ${i+1}/${todo.length}…`);
+    if(cache[e.place.text]){e.place.lat=cache[e.place.text].lat;e.place.lng=cache[e.place.text].lng;ok++;continue;}
+    try{const r=await nom(e.place.text);if(r){e.place.lat=+r.lat;e.place.lng=+r.lon;cache[e.place.text]=e.place;ok++;}else{e.place.fail=true;fail++;}}
+    catch(err){setGeoMsg('Service de cartes indisponible ('+err.message+').');stop=true;break;}
+    await new Promise(r=>setTimeout(r,1150));}
+  geoBusy=false;if(!stop)setGeoMsg(`${ok} placée(s), ${fail} introuvable(s).`);if(ok||fail){CUR_ACT='geocode';save();}render();}
+function xLineRow(i,k,x){const cs=xCatList(k);if(x.cat&&!cs.includes(x.cat))cs.push(x.cat);
+  return `<div class="xl" style="display:grid;grid-template-columns:2.2fr 1.4fr .8fr .7fr .7fr auto;gap:4px;margin:3px 0;align-items:center"><select id="xl${i}-c"><option value="">— catégorie —</option>${cs.map(c=>`<option ${c===x.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
+  <input id="xl${i}-d" placeholder="Description" value="${esc(x.desc||'')}"><input id="xl${i}-s" inputmode="decimal" placeholder="Montant" value="${x.sub||''}"><input id="xl${i}-p" inputmode="decimal" placeholder="TPS" value="${x.tps||''}"><input id="xl${i}-q" inputmode="decimal" placeholder="TVQ" value="${x.tvq||''}"><a class="lnk" data-act="xdelline" data-id="${i}" title="Retirer la ligne">✕</a></div>`;}
+function expForm(x,isNew){
+  const ls=xLines(x).length?xLines(x):[{}];
+  openModal(`<h3>${isNew?'Nouvelle ligne':'Modifier'}</h3><div id="x-n" data-n="${ls.length}"></div>
+  <div class="two"><div><label>Type</label><select id="x-kind" data-xkind="1"><option value="dep" ${x.kind!=='rev'?'selected':''}>Dépense</option><option value="rev" ${x.kind==='rev'?'selected':''}>Revenu</option></select></div><div><label>Date de la facture</label><input type="date" id="x-date" value="${x.date}"></div></div>
+  <div class="two"><div><label>Fournisseur / client</label><input id="x-vendor" value="${esc(x.vendor)}"></div><div><label>No de facture</label><input id="x-no" value="${esc(x.invoiceNo)}"></div></div>
+  <label>Lignes (une catégorie par ligne; le montant est avant taxes)</label>${ls.map((l,i)=>xLineRow(i,x.kind,l)).join('')}
+  <p class="hint"><a class="lnk" data-act="xaddline">+ Ajouter une ligne</a> · <a class="lnk" data-act="xtaxes">Calculer TPS 5 % / TVQ 9,975 % sur le total (arrondi une seule fois)</a> · <a class="lnk" data-act="xnotax">Aucune taxe</a></p>
+  <div class="two"><div><label>Lieu (adresse ou ville, pour la carte)</label><input id="x-place" value="${esc(x.place&&x.place.text||'')}" placeholder="Ex. 123 rue Principale, Thetford Mines"></div>
+  <div><label>Événement lié (calendrier, ±3 jours)</label><select id="x-ctx"><option value="">— aucun / automatique —</option>${xEvAround(x.date||today(),3).map(v=>`<option value="${esc(v.key)}" ${x.ctx===v.key?'selected':''}>${esc(fd(v.date)+' · '+v.title)}</option>`).join('')}</select></div></div>
+  <label>Pourquoi cette dépense? (contrat, formation, voyage…)</label><input id="x-why" value="${esc(x.why||'')}" placeholder="Ex. Repas pendant la tournée Alma / Formation à Québec">
+  <div class="two"><div><label>Paiement</label><select id="x-pay"><option value="">—</option><option value="comptant" ${x.pay==='comptant'?'selected':''}>Comptant / débit</option><option value="carte" ${x.pay==='carte'?'selected':''}>Carte de crédit</option><option value="autre" ${x.pay==='autre'?'selected':''}>Autre</option></select></div><div><label>Carte (4 derniers chiffres)</label><input id="x-card" maxlength="4" value="${esc(x.card)}"></div></div>
+  <label>Notes</label><input id="x-desc" value="${esc(x.desc)}"><label><input type="checkbox" id="x-ok" ${x.dateOk?'checked':''}> Date confirmée (relevé de carte ou reçu)</label>
+  <div class="foot">${isNew?'':`<button class="ghost" data-act="delexp" data-id="${x.id}">Supprimer</button>`}<button data-act="close">Annuler</button><button class="pri" data-act="saveexp" data-id="${x.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
+}
+const xnum=id=>{const e=$(id);const v=e?parseFloat(String(e.value).replace(',','.')):0;return isNaN(v)?0:rd(v);};
+function xReadForm(){const n=+$('#x-n').dataset.n,lines=[];
+  for(let i=0;i<n;i++){if(!$('#xl'+i+'-c'))continue;lines.push({cat:$('#xl'+i+'-c').value,desc:$('#xl'+i+'-d').value.trim(),sub:xnum('#xl'+i+'-s'),tps:xnum('#xl'+i+'-p'),tvq:xnum('#xl'+i+'-q')});}
+  return{kind:$('#x-kind').value,date:$('#x-date').value,vendor:$('#x-vendor').value.trim(),invoiceNo:$('#x-no').value.trim(),lines,pay:$('#x-pay').value,card:$('#x-card').value.trim(),desc:$('#x-desc').value.trim(),dateOk:$('#x-ok').checked,placeText:$('#x-place').value.trim(),why:$('#x-why').value.trim(),ctx:$('#x-ctx').value};}
+function expCsv(){
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"',f=n=>String(rd(n)).replace('.',',');
+  const rows=[['Date','Type','Fournisseur / client','No facture','Catégorie','Description','Sous-total','TPS','TVQ','Total ligne','Taxes récupérables','Paiement','Carte','Notes','Date confirmée','Lieu','Raison']];
+  xFiltered().slice().reverse().forEach(e=>xLines(e).forEach(l=>rows.push([e.date,e.kind==='rev'?'Revenu':'Dépense',e.vendor,e.invoiceNo,l.cat,l.desc||'',f(l.sub),f(l.tps),f(l.tvq),f((+l.sub||0)+(+l.tps||0)+(+l.tvq||0)),X_NOTAX(l.cat)?'non':'oui',e.pay,e.card,e.desc,e.dateOk?'oui':'non',(e.place&&e.place.text)||'',e.why||''])));
+  return '\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n');
 }
 
 /* ====================== documents (facture / soumission) ====================== */
@@ -1504,6 +1663,31 @@ const A={
     DB.quotes.push({id:uid('q'),clientId:c.id,title:(notes.split('\n')[0]||'Nouvelle demande').slice(0,70),status:st,eventDate:$('#l-ev').value,eventEnd:'',activities:'',amount:null,
       sentDate:'',followUpDate:st==='piste'?addDays(today(),+S().followUpDays):'',followUps:0,invoiceNo:'',notes,source:$('#l-src').value,created:today()});
     save();closeModal();go('leads');toast('Lead créé');},
+  newexp(){expForm({id:uid('x'),kind:'dep',date:today(),dateOk:true,vendor:'',invoiceNo:'',lines:[{cat:'',desc:'',sub:0,tps:0,tvq:0}],pay:'',card:'',desc:'',receipt:'',src:'Manuel'},true);},
+  editexp(id){const x=DB.expenses.find(e=>e.id===id);if(x)expForm(x,false);},
+  xaddline(){const f=xReadForm();f.lines.push({cat:'',desc:'',sub:0,tps:0,tvq:0});f.id=$('.foot [data-id]')?$('.foot [data-id]').dataset.id:'';expForm(Object.assign({id:f.id,receipt:'',src:'',place:f.placeText?{text:f.placeText}:null},f),!f.id);},
+  xdelline(i){const f=xReadForm();if(f.lines.length>1){f.lines.splice(+i,1);}expForm(Object.assign({id:'',receipt:'',src:'',place:f.placeText?{text:f.placeText}:null},f),true);},
+  xtaxes(){const f=xReadForm(),S1=f.lines.reduce((a,l)=>a+l.sub,0),T=rd(S1*0.05),Q=rd(S1*0.09975);let t=0,q=0;
+    f.lines.forEach((l,i)=>{const last=i===f.lines.length-1;l.tps=last?rd(T-t):rd(l.sub*0.05);l.tvq=last?rd(Q-q):rd(l.sub*0.09975);t+=l.tps;q+=l.tvq;});
+    expForm(Object.assign({id:'',receipt:'',src:'',place:f.placeText?{text:f.placeText}:null},f),true);},
+  xnotax(){const f=xReadForm();f.lines.forEach(l=>{l.tps=0;l.tvq=0;});expForm(Object.assign({id:'',receipt:'',src:'',place:f.placeText?{text:f.placeText}:null},f),true);},
+  saveexp(id,el){const isNew=el.dataset.new==='1';const f=xReadForm();const x=isNew?{id,receipt:'',src:'Manuel'}:DB.expenses.find(e=>e.id===id);
+    if(!f.date||!f.vendor)return alert('La date et le fournisseur sont requis.');
+    const ls=f.lines.filter(l=>l.cat||l.sub||l.tps||l.tvq);if(!ls.length||ls.some(l=>!l.cat))return alert('Choisis une catégorie pour chaque ligne.');
+    ls.forEach(l=>{if(!l.desc)delete l.desc;});
+    const sub=rd(ls.reduce((a,l)=>a+l.sub,0)),tps=rd(ls.reduce((a,l)=>a+l.tps,0)),tvq=rd(ls.reduce((a,l)=>a+l.tvq,0));
+    Object.assign(x,{kind:f.kind,date:f.date,vendor:f.vendor,invoiceNo:f.invoiceNo,lines:ls,sub,tps,tvq,total:rd(sub+tps+tvq),pay:f.pay,card:f.card,desc:f.desc,dateOk:f.dateOk,why:f.why,ctx:f.ctx});
+    if(f.placeText){if(!x.place||x.place.text!==f.placeText)x.place={text:f.placeText,lat:null,lng:null};}else delete x.place;
+    if(!x.why)delete x.why;if(!x.ctx)delete x.ctx;
+    if(isNew)DB.expenses.push(x);save();closeModal();render();toast('Enregistré');},
+  delexp(id){if(confirm('Supprimer cette ligne ?')){DB.expenses=DB.expenses.filter(e=>e.id!==id);save();closeModal();render();}},
+  xmore(){xLimit+=150;render();},
+  xgeo(){geocodeExp();},
+  rcat(id){xCat=id;xYear=rYear;xKind='';go('expenses');},
+  rcsv(){const b=new Blob([rCsv(rYear)],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='etat-des-resultats-'+rYear+'.csv';a.click();toast('CSV téléchargé');},
+  rprint(){const w=window.open('','_blank');if(!w)return alert('Autorise les fenêtres pop-up pour imprimer.');
+    w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>État des résultats ${rYear}</title><style>body{font:13px system-ui,sans-serif;margin:24px;color:#111}.card{border:0}table{border-collapse:collapse;width:100%;margin:6px 0}td,th{padding:4px 6px;border-bottom:1px solid #ddd;text-align:left}td.num,th.num{text-align:right}.hint{color:#666;font-size:11px}h3{font-size:18px}h4{margin:18px 0 4px}a{color:inherit;text-decoration:none}</style></head><body>${resultsHTML(rYear,true)}</body></html>`);w.document.close();w.focus();setTimeout(()=>w.print(),300);},
+  expcsv(){const b=new Blob([expCsv()],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='depenses-'+(xYear||'toutes')+'.csv';a.click();toast('CSV téléchargé (ouvre-le dans Excel)');},
   newtask(){taskForm({id:uid('t'),title:'',category:'reparation',priority:'normale',due:'',status:'todo',notes:'',linked:'',created:today(),doneAt:''},true);},
   edittask(id){taskForm(DB.tasks.find(x=>x.id===id),false);},
   savetask(id,el){const isNew=el.dataset.new==='1';const x=isNew?{id,status:'todo',created:today(),doneAt:''}:DB.tasks.find(t=>t.id===id);
@@ -1537,9 +1721,12 @@ document.addEventListener('change',e=>{
   if(TD&&view==='tour'&&e.target.dataset.td){if(/:(clientId|loc)$/.test(e.target.dataset.td))tdChange(e.target);return;}
   if(ED&&view==='edit'&&(e.target.dataset.edcat!==undefined||e.target.dataset.excat!==undefined||e.target.dataset.ed==='clientId'||e.target.dataset.ed==='locIdx'||e.target.dataset.ed==='evLoc'||(e.target.dataset.ln&&e.target.dataset.ln.endsWith(':desc')))){edChange(e.target);return;}
   if(ED&&view==='edit')return;
-  const setters={qFilter:v=>qFilter=v,cCat:v=>cCat=v,iFilter:v=>iFilter=v,hU:v=>hU=v,cCity:v=>cCity=v,cRadius:v=>cRadius=v,tState:v=>tState=v,tCat:v=>tCat=v};
+  const setters={qFilter:v=>qFilter=v,cCat:v=>cCat=v,iFilter:v=>iFilter=v,hU:v=>hU=v,cCity:v=>cCity=v,cRadius:v=>cRadius=v,tState:v=>tState=v,tCat:v=>tCat=v,xYear:v=>xYear=v,xCat:v=>xCat=v,xKind:v=>xKind=v,xTodo:v=>xTodo=v,rYear:v=>rYear=v,rSrc:v=>rSrc=v,xMode:v=>xMode=v,xSort:v=>xSort=v};
   const s=e.target.dataset.set;if(s&&setters[s]){setters[s](e.target.value);render();}
   if(e.target.dataset.set==='cNoAddr'){cNoAddr=e.target.checked;render();}
+  if(e.target.dataset.set==='xShowEv'){xShowEv=e.target.checked;render();}
+  const al=e.target.dataset.alloc;if(al!==undefined){CUR_ACT='setting';S().alloc=S().alloc||{};const v=Math.max(0,Math.min(100,parseFloat(e.target.value)||0));if(v===100)delete S().alloc[al];else S().alloc[al]=v;save();render();return;}
+  if(e.target.dataset.xkind&&$('#x-n')){const f=xReadForm();expForm(Object.assign({id:'',receipt:'',src:'',place:f.placeText?{text:f.placeText}:null},f),true);return;}
   const st=e.target.dataset.setting;if(st){CUR_ACT='setting';S()[st]=+e.target.value;save();render();}
   const stt=e.target.dataset.settingtxt;if(stt){CUR_ACT='setting';S()[stt]=e.target.value;save();}
   const co=e.target.dataset.company;if(co){CUR_ACT='company';S().company[co]=e.target.value;save();}
@@ -1550,7 +1737,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{
   if(TD&&view==='tour'&&e.target.dataset.td){if(/:(clientId|loc)$/.test(e.target.dataset.td))return;tdInput(e.target);return;}
   if(ED&&view==='edit'&&(e.target.dataset.ed||e.target.dataset.ln||e.target.dataset.payShow||e.target.dataset.as||e.target.dataset.asPkg||e.target.dataset.ex)){if(e.target.dataset.ed==='clientId'||e.target.dataset.ed==='locIdx'||e.target.dataset.ed==='evLoc')return;edInput(e.target);return;}
-  const s=e.target.dataset.set;if(s==='cSearch'||s==='iSearch'||s==='hQ'){const pos=e.target.selectionStart;if(s==='cSearch')cSearch=e.target.value;else if(s==='iSearch')iSearch=e.target.value;else hQ=e.target.value;render();const el=document.querySelector(`[data-set="${s}"]`);el.focus();el.setSelectionRange(pos,pos);}});
+  const s=e.target.dataset.set;if(s==='cSearch'||s==='iSearch'||s==='hQ'||s==='xQ'){const pos=e.target.selectionStart;if(s==='cSearch')cSearch=e.target.value;else if(s==='iSearch')iSearch=e.target.value;else if(s==='xQ'){xQ=e.target.value;xLimit=150;}else hQ=e.target.value;render();const el=document.querySelector(`[data-set="${s}"]`);el.focus();el.setSelectionRange(pos,pos);}});
 $('#mbg').addEventListener('mousedown',e=>{if(e.target.id==='mbg')closeModal();});
 $('#btnNewQuote').onclick=()=>{if(DB)A.newq();};
 $('#btnUser').onclick=()=>{if(DB)A.rename();};
