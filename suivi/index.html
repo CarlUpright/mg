@@ -677,6 +677,9 @@ function vSettings(){
   <div class="card"><h3>Modes de paiement (cet appareil seulement)</h3>
    <p class="hint">Ce texte s'imprime sur tes factures, selon les modes cochés sur chaque facture. <b>Interac</b> et <b>chèque</b> se remplissent seuls avec le courriel et l'adresse de ton entreprise (modifie-les ici au besoin). Le <b>virement bancaire</b> reste vide: saisis-le toi-même. Tout ce texte reste dans le navigateur de cet appareil et n'est <b>jamais</b> envoyé dans GitHub.</p>
    ${PAYK.map(([k,l])=>`<label>${l}</label><textarea data-pay="${k}" rows="3" placeholder="${k==='virement'?'Virement bancaire&#10;Banque, transit, institution, compte (à saisir toi-même)':''}">${esc(payBlock(k))}</textarea>`).join('')}</div>
+  <div class="card"><h3>Messages d'envoi des factures</h3>
+   <p class="hint">Variables: {prenom_v} (« Bonjour Édith »), {no}, {total}, {solde}, {titre}, {date_evt}, {lieu}, {echeance}, {date_facture}, {paiement}, {signature}. Le message se choisit selon la facture (envoyée en retard, oubliée, relance) et reste modifiable avant l'envoi.</p>
+   ${Object.keys(EMAIL_DEF).map(k=>{const t=emailTpl(k);return `<label><b>${esc(EMAIL_DEF[k].label)}</b> — objet</label><input data-tpl="${k}:subj" value="${esc(t.subj)}"><label>Message</label><textarea data-tpl="${k}:body" rows="8">${esc(t.body)}</textarea>`;}).join('')}</div>
   <div class="card"><h3>Cet appareil</h3>
    <p class="hint">Connecté en tant que <b>${esc(USER)}</b>. Le nom apparaît dans l'historique.</p>
    <p><button data-act="rename">Changer mon nom</button> <button data-act="logout">Déconnecter cet appareil</button></p>
@@ -1057,8 +1060,96 @@ function docHTML(kind,d){
    ${pay?`<div class="pay">${esc(pay)}</div>`:(kind==='facture'?'<div class="pay" style="color:#999">Coordonnées de paiement: à ajouter dans Réglages (sur cet appareil).</div>':'')}</div>`;
 }
 function showDoc(kind,d){
-  openModal(`<div class="bar" style="justify-content:space-between"><h3 style="margin:0">${kind==='facture'?'Facture':'Soumission'} ${esc(kind==='facture'?d.no:d.estimateNo)} ${d.void?tag('Void','Annulée'):''}</h3><div><button class="pri" data-act="print">Imprimer / PDF</button> ${d.__preview?'':(kind==='facture'?`<button data-act="editinv" data-id="${esc(d.no)}">Modifier</button>`:(d.estimateNo?`<button data-act="editest" data-id="${esc(d.id)}">Modifier</button>`:''))} <button data-act="close">Fermer</button></div></div>${docHTML(kind,d)}`);
+  openModal(`<div class="bar" style="justify-content:space-between"><h3 style="margin:0">${kind==='facture'?'Facture':'Soumission'} ${esc(kind==='facture'?d.no:d.estimateNo)} ${d.void?tag('Void','Annulée'):''}</h3><div>${kind==='facture'&&!d.__preview&&!d.void?`<button class="pri" data-act="sendinv" data-id="${esc(d.no)}">✉ Envoyer</button> `:''}<button ${kind==='facture'&&!d.__preview&&!d.void?'':'class="pri" '}data-act="print">Imprimer / PDF</button> ${d.__preview?'':(kind==='facture'?`<button data-act="editinv" data-id="${esc(d.no)}">Modifier</button>`:(d.estimateNo?`<button data-act="editest" data-id="${esc(d.id)}">Modifier</button>`:''))} <button data-act="close">Fermer</button></div></div>${docHTML(kind,d)}`);
 }
+
+/* ====================== PDF (texte sélectionnable) et envoi par courriel ====================== */
+const PDF_SAN=t=>String(t==null?'':t).replace(/[\u00a0\u202f\u2009]/g,' ').replace(/[\u2018\u2019\u02bc]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/[\u2013\u2014\u2212]/g,'-').replace(/\u2026/g,'...').replace(/[\u2022\u00b7]/g,'·').replace(/[^\x09\x0a\x20-\x7e\u00a1-\u00ff]/g,'');
+let PDFLIB=null;
+function loadPdfLib(){return PDFLIB||(PDFLIB=new Promise((ok,ko)=>{if(window.jspdf&&window.jspdf.jsPDF)return ok(window.jspdf.jsPDF);const sc=document.createElement('script');sc.src='jspdf.umd.min.js?v=2.5.1';sc.onload=()=>window.jspdf&&window.jspdf.jsPDF?ok(window.jspdf.jsPDF):ko(new Error('bibliothèque PDF invalide'));sc.onerror=()=>{PDFLIB=null;ko(new Error('bibliothèque PDF introuvable'));};document.head.appendChild(sc);}));}
+function evRows(d){const e=d.event;if(!e)return [];const rows=[];
+  if(e.date)rows.push(['Date',e.dateEnd&&e.dateEnd!==e.date?`du ${fdLong(e.date)} au ${fdLong(e.dateEnd)}`:fdLong(e.date)]);
+  if(e.start||e.end)rows.push(['Horaire',`${e.start?'de '+fmtT(e.start):''}${e.end?' à '+fmtT(e.end):''}`.trim()]);
+  if(e.setup)rows.push(['Montage dès',fmtT(e.setup)]);
+  const addr=[e.venueName,e.street,[e.city,e.postal].filter(Boolean).join(' ')].filter(Boolean).join(', ');if(addr)rows.push(['Lieu',addr]);
+  if(e.contactName||e.contactPhone)rows.push(['Contact sur place',[e.contactName,e.contactPhone].filter(Boolean).join(' · ')]);
+  if(e.notes)rows.push(['Précisions',e.notes]);return rows;}
+const docFileName=(kind,d)=>{const c=client(d.clientId),no=kind==='facture'?d.no:d.estimateNo;return PDF_SAN(`${kind==='facture'?'Facture':'Soumission'} ${no} - ${bareName(c?c.name:(d.billedAs||''))}`).replace(/[\\/:*?"<>|]/g,'').replace(/\s+/g,' ').trim()+'.pdf';};
+async function docPDF(kind,d){
+  const JS=await loadPdfLib(),doc=new JS({unit:'pt',format:'letter',compress:true}),W=612,M=44,R=W-M,T=PDF_SAN;
+  const c=client(d.clientId)||{name:d.billedAs||'',locations:[]},co=S().company||{},loc=(c.locations||[])[0]||{};
+  const bt=d.billTo||{name:d.billedAs||c.name,street:loc.street,city:loc.city,postal:loc.postal};
+  const isF=kind==='facture',no=isF?d.no:d.estimateNo,lines=d.lines||[];
+  const sub=d.subtotal!=null?d.subtotal:lines.reduce((a,l)=>a+l.amount,0),disc=d.discount||0,tps=d.tps||0,tvq=d.tvq||0,total=d.total!=null?d.total:rd(sub-disc+tps+tvq),paid=d.paid||0;
+  const date=isF?d.date:(d.sentDate||d.created),pay=isF?payText(d.payShow):'',nts=isF?(d.notes||''):(d.docNotes!==undefined?d.docNotes:(d.estimateNo?(d.notes||''):''));
+  let y=M;const font=(w,sz)=>{doc.setFont('helvetica',w);doc.setFontSize(sz);},txt=(t,x,yy,o)=>doc.text(T(t),x,yy,o),wrap=(t,w)=>doc.splitTextToSize(T(t),w);
+  const need=h=>{if(y+h>770){doc.addPage();y=M;}};
+  const para=(t,x,w,sz,lh,w_)=>{font(w_||'normal',sz);for(const ln of wrap(t,w)){need(lh);txt(ln,x,y);y+=lh;}};
+  // en-tête
+  font('bold',20);txt(isF?'FACTURE':'SOUMISSION',M,y+14);let yl=y+34;font('normal',10);
+  for(const ln of [co.name,co.street,[co.city,co.province,co.postal].filter(Boolean).join(' '),[co.phone,co.email].filter(Boolean).join('  ·  '),isF&&(co.tpsNo||co.tvqNo)?`TPS ${co.tpsNo||''}  ·  TVQ ${co.tvqNo||''}`:''].filter(Boolean)){txt(ln,M,yl);yl+=13;}
+  let yr=y+14;font('bold',12);txt(`${isF?'Facture':'Soumission'} # ${no}`,R,yr,{align:'right'});font('normal',10.5);yr+=17;
+  const rr=[`Date: ${fd(date)}`];if(!isF)rr.push(`Valide jusqu'au: ${fd(d.validUntil||addDays(date,validDays()))}`);if(d.dueDate)rr.push(`Échéance: ${fd(d.dueDate)}`);if(d.terms)rr.push(`Conditions: ${d.terms}`);
+  for(const t of rr){txt(t,R,yr,{align:'right'});yr+=14;}
+  y=Math.max(yl,yr)+14;
+  // facturer à + détail de l'animation
+  const colW=(R-M)/2-10,y0=y;let ya=y;font('bold',10.5);txt(isF?'Facturer à':'Pour',M,ya);ya+=14;font('normal',10.5);
+  for(const ln of [bt.name,bt.street,[bt.city,bt.postal].filter(Boolean).join(' ')].filter(Boolean))for(const w of wrap(ln,colW)){txt(w,M,ya);ya+=13;}
+  let yb=y0;const ev=evRows(d);if(ev.length){const x2=M+colW+20;font('bold',10.5);txt("Détail de l'animation",x2,yb);yb+=14;
+    for(const [a,b] of ev){font('normal',10);const lab=a+' : ',lw=doc.getTextWidth(T(lab));const parts=wrap(b,colW-lw);font('bold',10);txt(lab,x2,yb);font('normal',10);parts.forEach((p,i)=>{txt(p,x2+lw,yb);yb+=12.5;});}}
+  y=Math.max(ya,yb)+12;
+  // tableau
+  const cx={q:M+(R-M)*0.60,r:M+(R-M)*0.78,a:R},dw=cx.q-M-40;
+  doc.setFillColor(238,238,238);doc.rect(M,y-11,R-M,18,'F');font('bold',10);txt('Description',M+4,y+2);txt('Qté',cx.q,y+2,{align:'right'});txt('Tarif',cx.r,y+2,{align:'right'});txt('Montant',cx.a-4,y+2,{align:'right'});y+=20;
+  if(!lines.length){font('normal',10);txt('Aucune ligne enregistrée.',M+4,y);y+=16;}
+  for(const l of lines){const ds=wrap(l.desc,dw),h=Math.max(ds.length*12.5,14)+(l.discount?11:0)+6;need(h);font('normal',10);ds.forEach((p,i)=>txt(p,M+4,y+i*12.5));
+    txt(`${l.qty}${l.unit?' '+l.unit:''}`,cx.q,y,{align:'right'});txt(money(l.rate),cx.r,y,{align:'right'});txt(money(l.amount),cx.a-4,y,{align:'right'});
+    let yy=y+Math.max(ds.length*12.5,14)-2;if(l.discount){font('normal',8.5);doc.setTextColor(110);txt(`rabais ${money(l.discount)}`,cx.a-4,yy+9,{align:'right'});doc.setTextColor(0);yy+=11;}
+    y=yy+4;doc.setDrawColor(220);doc.line(M,y,R,y);y+=11;}
+  // totaux
+  const tl=[['Sous-total',money(sub)]];if(disc)tl.push([`Rabais${d.discType==='%'&&d.discVal?` (${d.discVal} %)`:''}`,'-'+money(disc)]);if(tps||tvq){tl.push([`TPS (${S().tpsRate}%)`,money(tps)],[`TVQ (${S().tvqRate}%)`,money(tvq)]);}
+  need(tl.length*15+60);y+=2;const tx=R-190;font('normal',10.5);for(const [a,b] of tl){txt(a,tx,y);txt(b,R-4,y,{align:'right'});y+=15;}
+  doc.setDrawColor(0);doc.setLineWidth(1.2);doc.line(tx,y-9,R,y-9);doc.setLineWidth(0.5);font('bold',12.5);txt('Total',tx,y+4);txt(money(total),R-4,y+4,{align:'right'});y+=20;
+  if(isF){font('normal',10.5);txt('Payé',tx,y);txt(money(paid),R-4,y,{align:'right'});y+=15;font('bold',10.5);txt('Solde dû',tx,y);txt(money(Math.max(0,rd(total-paid))),R-4,y,{align:'right'});y+=18;}
+  // extras (soumissions)
+  const ex=!isF?(d.extras||[]).filter(x=>x.desc):[];if(ex.length){need(40);y+=6;font('bold',10.5);txt('Extras possibles',M,y);font('normal',8.5);doc.setTextColor(110);txt('(non inclus dans le total, taxes en sus)',M+doc.getTextWidth('Extras possibles')*1.18+6,y);doc.setTextColor(0);y+=14;
+    for(const x of ex){const q=+x.qty||1,r=`+ ${money(q*(+x.rate||0))}${x.unit&&q===1?' / '+x.unit:''}${q!==1?` (${x.qty} ${x.unit||''} x ${money(x.rate)})`:''}`;font('normal',10);const ds=wrap(x.desc,R-M-170);need(ds.length*12.5+4);ds.forEach((p,i)=>txt(p,M+4,y+i*12.5));txt(r,R-4,y,{align:'right'});y+=ds.length*12.5+3;}}
+  y+=6;
+  if(nts){y+=4;para(String(nts).replace(/^Pour animation du\s*:?\s*/,'Pour animation du : '),M,R-M,10,13);y+=4;}
+  const ct=String(cancelText()||'').trim();if(ct&&!/annulation/i.test(nts||'')){need(40);y+=6;font('bold',10);txt("Conditions d'annulation",M,y);y+=13;doc.setTextColor(68);para(ct,M,R-M,9.5,12);doc.setTextColor(0);}
+  if(pay){need(50);y+=10;doc.setDrawColor(200);doc.line(M,y-6,R,y-6);para(pay,M,R-M,10,13);}
+  doc.setProperties({title:`${isF?'Facture':'Soumission'} ${no}`,author:USER||'ManettesGÉANTES',creator:'mG Booking'});
+  return doc.output('blob');
+}
+/* ---- messages courriel ---- */
+const EMAIL_DEF={
+ facture:{label:'Facture (après l\'événement)',subj:'Facture {no} – {titre} – ManettesGÉANTES',body:"Bonjour{prenom_v},\n\nMerci encore de m'avoir accueilli le {date_evt} à {lieu}. Vous trouverez en pièce jointe la facture {no} au montant de {total} (taxes incluses), payable d'ici le {echeance}.\n\n{paiement}\n\nSi vous avez besoin d'un numéro de bon de commande ou d'une autre adresse de facturation, dites-le-moi et je vous renverrai la facture.\n\nAu plaisir de vous revoir!\n\n{signature}"},
+ oubli:{label:'Facture oubliée ou en retard',subj:'Facture {no} – {titre} – ManettesGÉANTES',body:"Bonjour{prenom_v},\n\nEn faisant la mise à jour de ma facturation, je me suis rendu compte que je ne vous avais pas fait parvenir la facture pour l'animation du {date_evt}. C'est un oubli de ma part, et je m'en excuse. Vous la trouverez en pièce jointe (facture {no}, {total}), selon le prix convenu.\n\n{paiement}\n\nSi un paiement avait déjà été traité de votre côté, dites-le-moi, je vérifierai.\nPourriez-vous aussi me dire à qui et à quelle adresse je dois transmettre la facture, et si un numéro de bon de commande est requis?\n\nMerci de votre compréhension.\n\n{signature}"},
+ relance:{label:'Relance de paiement',subj:'Rappel – facture {no} – ManettesGÉANTES',body:"Bonjour{prenom_v},\n\nPetit rappel au sujet de la facture {no} ({solde}), émise le {date_facture} et échue depuis le {echeance}. Je vous la joins de nouveau. Si le paiement est déjà en route, vous pouvez ignorer ce message.\n\n{paiement}\n\nMerci!\n\n{signature}"}};
+const emailTpl=k=>Object.assign({},EMAIL_DEF[k],((S().emailTpl||{})[k])||{});
+function emailVars(d){const c=client(d.clientId)||{contacts:[]},co=S().company||{},e=d.event||{},ct=(c.contacts||[]).find(x=>x.email===d.email)||(c.contacts||[])[0]||{};
+  const nm=(d.billTo&&d.billTo.contactName)||ct.name||'',pre=String(nm).trim().split(/\s+/)[0]||'';const evd=d.eventDate||e.date||'';
+  return{no:d.no,total:money(d.total),solde:money(balOf(d)),prenom_v:pre?' '+pre:'',prenom:pre,date_evt:evd?fdLong(evd):'(date)',lieu:e.venueName||(d.billTo&&d.billTo.name)||d.billedAs||'',echeance:fdLong(dueOf(d)),date_facture:fdLong(d.date),
+    titre:evd?'Animation du '+fdLong(evd):'Animation',paiement:payText(d.payShow).trim(),signature:`Carl Rousseau\nManettesGÉANTES\n${[co.phone,co.email].filter(Boolean).join(' · ')}`};}
+const fillTpl=(t,v)=>String(t).replace(/\{(\w+)\}/g,(m,k)=>v[k]!=null?v[k]:m).replace(/\n{3,}/g,'\n\n');
+function pickTpl(d){const od=balOf(d)>0.005&&dueOf(d)<today();if(d.sent&&od)return 'relance';const evd=d.eventDate||(d.event&&d.event.date);if(!d.sent&&evd&&diffDays(today(),evd)>45)return 'oubli';return 'facture';}
+let SND=null;
+function sendForm(no,tplKey){
+  const d=DB.invoices.find(i=>i.no===no);if(!d)return;const c=client(d.clientId)||{contacts:[]};
+  const to=(d.billTo&&d.billTo.email)||d.email||((c.contacts||[]).find(x=>x.email)||{}).email||'';const k=tplKey||pickTpl(d),v=emailVars(d),t=emailTpl(k);
+  SND={no,to,subj:fillTpl(t.subj,v),body:fillTpl(t.body,v),k,busy:false,done:false};
+  openModal(`<h3>Envoyer la facture ${esc(no)}</h3>
+  <div class="two"><div><label>À</label><input id="sn-to" value="${esc(to)}" placeholder="courriel du client"></div><div><label>Message</label><select id="sn-tpl" data-sndtpl="1">${Object.entries(EMAIL_DEF).map(([kk,vv])=>`<option value="${kk}" ${kk===k?'selected':''}>${esc(vv.label)}</option>`).join('')}</select></div></div>
+  <label>Objet</label><input id="sn-subj" value="${esc(SND.subj)}"><label>Message</label><textarea id="sn-body" rows="12">${esc(SND.body)}</textarea>
+  <p class="hint" id="sn-msg">Le PDF (texte sélectionnable) est créé à partir de la facture. Sur cellulaire, il est joint automatiquement; sur ordinateur, il est téléchargé et tu le glisses dans le message.</p>
+  <div class="foot"><button data-act="close">Fermer</button><button data-act="sndpdf">Télécharger le PDF</button><button data-act="sndweb">Outlook sur le web</button><button class="pri" data-act="sndgo">Envoyer…</button></div>
+  <div id="sn-after" style="display:none;margin-top:8px" class="card"><b>Après l'envoi:</b> <button class="pri" data-act="sndmark">Marquer comme envoyée et noter au suivi</button></div>`);
+}
+const sndRead=()=>{SND.to=$('#sn-to').value.trim();SND.subj=$('#sn-subj').value;SND.body=$('#sn-body').value;return SND;};
+const sndNote=m=>{const e=$('#sn-msg');if(e)e.innerHTML=m;};
+const dlBlob=(b,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);};
+async function sndBuild(){const d=DB.invoices.find(i=>i.no===SND.no);sndNote('Création du PDF…');const blob=await docPDF('facture',d);return{blob,name:docFileName('facture',d)};}
+const mailtoUrl=x=>`mailto:${encodeURIComponent(x.to)}?subject=${encodeURIComponent(x.subj)}&body=${encodeURIComponent(x.body.replace(/\n/g,'\r\n'))}`;
 
 /* ====================== éditeur de factures / soumissions ====================== */
 let ED=null;
@@ -1467,7 +1558,7 @@ function vEdit(){
    <label>Notes internes (non imprimées)</label><textarea data-ed="qNotes" rows="3">${esc(d.qNotes)}</textarea></div>`;
   return `<p><a class="lnk" data-act="edcancel">← Retour</a></p>
   <div class="bar" style="justify-content:space-between"><h2 style="margin:0">${d.isNew?'Nouvelle':'Modifier la'} ${isInv?'facture':'soumission'} ${esc(numTxt)}</h2>
-   <div><button data-act="edpreview">Aperçu / PDF</button> <button class="pri" data-act="edsave">Enregistrer</button></div></div>
+   <div><button data-act="edpreview">Aperçu / PDF</button> ${ED.kind==='invoice'?'<button data-act="edsavesend">Enregistrer et envoyer</button> ':''}<button class="pri" data-act="edsave">Enregistrer</button></div></div>
   <div class="cols"><div>
   <div class="card"><h3>Client</h3>
    <label>Client</label><select data-ed="clientId"><option value="">➕ Nouveau client</option>${clientOptions(d.clientId)}</select>
@@ -1578,6 +1669,7 @@ function edUpdateClient(c,d){
     if(!cur)c.locations.push(Object.assign(loc,{lat:null,lng:null}));
     else if(cur.text!==loc.text){Object.assign(cur,loc,{lat:null,lng:null});delete cur.approx;delete cur.geoFail;}}
 }
+let SEND_AFTER=false;
 function edSave(){
   const d=ED,isInv=d.kind==='invoice',leadOnly=!isInv&&!d.lines.length&&['piste','a_envoyer'].includes(d.qStatus||'a_envoyer');
   if(!d.billName.trim())return alert('Le nom du client est requis.');
@@ -1596,7 +1688,7 @@ function edSave(){
     if(!inv){let n=+S().nextInvoiceNo||1;while(DB.invoices.some(i=>i.no==='INV'+n))n++;inv={no:'INV'+n,void:false};S().nextInvoiceNo=n+1;DB.invoices.push(inv);}
     Object.assign(inv,e.common,{clientId:c.id,date:d.date,terms:(+d.termsDays?d.termsDays+' jours':'Payable à la réception'),dueDate:d.dueDate||addDays(d.date,+d.termsDays),paid:k.paid,payments:d.payments,sent:!!d.sent,payShow:d.payShow||null,status:k.balance<=0.005?'Paid':'Open'});
     if(d.linkQuote){const q=qById(d.linkQuote);if(q){q.invoiceNo=inv.no;q.status='acceptee';q.followUpDate='';if(d.eventDate)q.eventDate=d.eventDate;q.event=e.ev;}}
-    ED=null;save('Facture '+(d.isNew?'créée':'modifiée')+': '+inv.no);toast('Facture '+inv.no+' enregistrée');go('clients',c.id);A.viewinv(inv.no);return;
+    ED=null;save('Facture '+(d.isNew?'créée':'modifiée')+': '+inv.no);toast('Facture '+inv.no+' enregistrée');go('clients',c.id);A.viewinv(inv.no);if(SEND_AFTER){SEND_AFTER=false;setTimeout(()=>sendForm(inv.no),30);}return;
   }
   const status=d.qStatus||'a_envoyer';
   let q=d.linkQuote?qById(d.linkQuote):(d.isNew?null:DB.quotes.find(x=>x.estimateNo===d.origNo));
@@ -1754,6 +1846,16 @@ const A={
     for(const f of ['eventDate','evDateEnd','evStart','evEnd','evSetup','evContact','evPhone','evNotes','evSame','evLoc','evName','evStreet','evCity','evPostal'])d[f]=ED[f];ED=d;render();toast('Brouillon de facture créé à partir de la soumission');},
   edcancel(){if(ED&&ED.touched&&!confirm('Abandonner les modifications de ce document ?'))return;ED=null;go('invoices');},
   edsave(){edSave();},
+  edsavesend(){SEND_AFTER=true;edSave();},
+  sendinv(id){closeModal();sendForm(id);},
+  async sndpdf(){try{const x=await sndBuild();dlBlob(x.blob,x.name);sndNote('✔ PDF téléchargé: <b>'+esc(x.name)+'</b>');}catch(e){sndNote('<span class="err-msg">'+esc(e.message)+'</span>');}},
+  sndweb(){sndRead();window.open('https://outlook.office.com/mail/deeplink/compose?to='+encodeURIComponent(SND.to)+'&subject='+encodeURIComponent(SND.subj)+'&body='+encodeURIComponent(SND.body),'_blank');sndNote('Outlook s\'est ouvert dans un nouvel onglet. Joins le PDF téléchargé (bouton « Télécharger le PDF » si ce n\'est pas déjà fait).');$('#sn-after').style.display='block';},
+  async sndgo(){if(SND.busy)return;sndRead();SND.busy=true;try{const x=await sndBuild(),file=new File([x.blob],x.name,{type:'application/pdf'});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:SND.subj,text:SND.body});sndNote('✔ Partagé avec ton application de courriel (PDF joint).');$('#sn-after').style.display='block';SND.busy=false;return;}catch(e){if(e&&e.name==='AbortError'){sndNote('Envoi annulé.');SND.busy=false;return;}}}
+      dlBlob(x.blob,x.name);sndNote('✔ PDF téléchargé: <b>'+esc(x.name)+'</b>. Ton courriel s\'ouvre avec le message: <b>glisse le PDF dans le message</b> (il est dans la barre de téléchargements).');$('#sn-after').style.display='block';
+      setTimeout(()=>{location.href=mailtoUrl(SND);},600);}catch(e){sndNote('<span class="err-msg">'+esc(e.message)+'</span>');}SND.busy=false;},
+  sndmark(){const d=DB.invoices.find(i=>i.no===SND.no);if(!d)return;sndRead();d.sent=true;DB.followups.push({id:uid('f'),clientId:d.clientId,date:today(),type:'courriel',text:`Facture ${d.no} (${money(d.total)}) envoyée par courriel${SND.to?' à '+SND.to:''} avec le PDF.`,ref:'i:'+d.no,by:USER,ts:new Date().toISOString()});
+    save(`Facture ${d.no} envoyée par courriel${SND.to?' à '+SND.to:''}`);closeModal();render();toast('Facture marquée envoyée, note de suivi ajoutée');},
   edpreview(){const d=ED,e=edDoc(d),isInv=d.kind==='invoice';
     const tmp=Object.assign({__preview:true,payShow:d.payShow},e.common,isInv?{no:d.no||'INV'+S().nextInvoiceNo,date:d.date,terms:d.termsDays+' jours',dueDate:d.dueDate||addDays(d.date,+d.termsDays),paid:e.k.paid}:{estimateNo:d.no||'EST'+S().nextEstimateNo,sentDate:d.date,created:d.date});
     showDoc(isInv?'facture':'soumission',tmp);},
@@ -1856,6 +1958,8 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.closest||!t.closest
   if(t.id==='x-paid'){const f=xnum('#x-paid');$('#x-matches').innerHTML=xMatchesHTML(f,$('#x-kind').value,$('#x-n').dataset.bank);xAutoLine1();}
   if(/^xl\d+-|^x-(paid|incl)$/.test(t.id))xCheck();});
 document.addEventListener('change',e=>{
+  if(e.target.dataset.sndtpl&&SND){const no=SND.no,to=$('#sn-to').value;sendForm(no,e.target.value);$('#sn-to').value=to;SND.to=to;return;}
+  if(e.target.dataset.tpl){const [k,f]=e.target.dataset.tpl.split(':');S().emailTpl=S().emailTpl||{};S().emailTpl[k]=Object.assign({},S().emailTpl[k]||{},{[f]:e.target.value});CUR_ACT='setting';save();return;}
   if(e.target.dataset.cnotes){const c=client(e.target.dataset.cnotes);if(c&&c.notes!==e.target.value){c.notes=e.target.value;CUR_ACT='cnotes';save();toast('Notes enregistrées');}return;}
   if(e.target.dataset.cf){if(e.target.checked)cfOff.delete(e.target.dataset.cf);else cfOff.add(e.target.dataset.cf);render();return;}
   if(e.target.id==='x-incl'&&$('#x-n')){xAutoLine1();xCheck();return;}
