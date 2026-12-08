@@ -121,10 +121,12 @@ a.lnk{color:var(--blue);cursor:pointer}
 .stbtn.off{opacity:.45}.stbtn i{width:10px;height:10px;border-radius:50%;display:inline-block}
 @media(max-width:760px){.calgrid{display:none}}
 @media print{
-  body *{visibility:hidden}
-  #docprint,#docprint *{visibility:visible}
-  #docprint{position:absolute;left:0;top:0;width:100%}
-  header,.toast{display:none}
+  /* on n'imprime que le document ouvert: tout le reste est retiré de la mise en page (sinon la page derrière crée des pages en trop et la fenêtre fixe se répète sur chacune) */
+  header,.toast,main{display:none!important}
+  .modal-bg{position:static!important;display:block!important;background:none!important;padding:0!important;overflow:visible!important}
+  .modal{border-radius:0!important;max-width:none!important;padding:0!important;box-shadow:none!important;width:100%!important}
+  .modal>*:not(#docprint){display:none!important}
+  #docprint{position:static;width:100%}
 }
 @media(max-width:760px){
   header{flex-wrap:wrap;gap:4px 10px;padding:0 10px}
