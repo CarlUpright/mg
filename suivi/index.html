@@ -799,7 +799,7 @@ const xCatList=k=>k==='rev'?X_REV:[...new Set([...X_CATS,...DB.expenses.filter(e
 const xYears=()=>[...new Set(DB.expenses.map(e=>e.date.slice(0,4)).concat(DB.invoices.map(i=>(i.date||'').slice(0,4)),[String(new Date().getFullYear())]))].filter(Boolean).sort().reverse();
 function xFiltered(){const q=xQ.trim().toLowerCase();
   return DB.expenses.filter(e=>(!xYear||e.date.startsWith(xYear))&&(!xKind||e.kind===xKind)&&(!xCat||xLines(e).some(l=>l.cat===xCat))
-    &&(!xTodo||(xTodo==='date'?!e.bankSig:xTodo==='est'?xLines(e).some(l=>l.est):xTodo==='nofac'?(e.kind==='dep'&&!e.invoiceNo):xTodo==='norecu'?(e.kind==='dep'&&!e.receipt):xTodo==='noplace'?(e.kind==='dep'&&!(e.place&&e.place.text)):xTodo==='nowhy'?(e.kind==='dep'&&!e.why):true))
+    &&(!xTodo||(xTodo==='cat'?e.catOk===false:xTodo==='date'?!e.bankSig:xTodo==='est'?xLines(e).some(l=>l.est):xTodo==='nofac'?(e.kind==='dep'&&!e.invoiceNo):xTodo==='norecu'?(e.kind==='dep'&&!e.receipt):xTodo==='noplace'?(e.kind==='dep'&&!(e.place&&e.place.text)):xTodo==='nowhy'?(e.kind==='dep'&&!e.why):true))
     &&(!q||[e.vendor,e.desc,e.invoiceNo,xLines(e).map(l=>l.cat+' '+(l.desc||'')).join(' ')].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));}
 // revenus d'une année: saisis (Finance D / manuels) ou factures de l'outil
 const rUseInv=y=>rSrc==='inv'||(rSrc==='auto'&&+y>=2026);
@@ -827,6 +827,7 @@ function resultsHTML(y,forPrint){
   <tr><th colspan="2" style="text-align:left;padding-top:14px">Dépenses</th></tr>${dep.map(([c,v])=>{const lab=esc(c)+(xAlloc(c)<100?` (${xAlloc(c)} %)`:'');return `<tr><td>${forPrint?lab:`<a class="lnk" data-act="rcat" data-id="${esc(c)}">${lab}</a>`}</td><td class="num">${m(v)}</td></tr>`;}).join('')}
   <tr><td><b>Total des dépenses</b></td><td class="num"><b>${m(D)}</b></td></tr>
   <tr><td><b>Résultat net</b> (${m(R)} − ${m(D)})</td><td class="num"><b style="color:${R-D<0?'#b3261e':'#1b7a3a'}">${m(R-D)}</b></td></tr></table>
+  ${(()=>{const pe=DB.expenses.filter(e=>e.catOk===false&&(!y||e.date.startsWith(y)));return pe.length?`<p class="hint" style="color:#b3261e"><b>⚠ ${pe.length} dépense(s) (${money(rd(pe.reduce((a,e)=>a+e.total,0)))}) ont des catégories à confirmer</b>: cet état des résultats n'est pas final. <a class="lnk" data-act="xtodocat">Les voir</a></p>`:'';})()}
   <p class="hint">Selon les normes comptables, l'état des résultats présente le total hors taxes de chaque catégorie. Les catégories dont le pourcentage alloué est inférieur à 100 % sont déjà calculées: ne recalcule pas les déductions.</p>
   <h4>Par activité (pour ton calcul)</h4><table class="tbl"><tr><th style="text-align:left">Activité</th><th class="num">Revenus</th><th class="num">Dépenses</th><th class="num">Résultat</th></tr>${Object.entries(grp).map(([g,v])=>`<tr><td>${g}</td><td class="num">${m(v.rev)}</td><td class="num">${m(v.dep)}</td><td class="num">${m(v.rev-v.dep)}</td></tr>`).join('')}</table>
   <p class="hint">Les dépenses « A: » sont communes à la musique et aux manettes, elles restent donc sous « Animation ».</p>
@@ -857,7 +858,7 @@ const STG_X=['hold','confirme','facture'];
 function xEvAround(date,n){return calEvents().filter(ev=>STG_X.includes(ev.stage)&&dayDiff(date,ev.date)>=-n&&dayDiff(date,(ev.end&&ev.end>ev.date)?ev.end:ev.date)<=n);}
 function xCtx(e){const same=xEvAround(e.date,0);const linked=e.ctx?calEvents().find(v=>v.key===e.ctx):null;return{same,linked,all:linked&&!same.some(v=>v.key===linked.key)?[linked,...same]:same};}
 const xEvTxt=v=>`${esc(v.title)} <span class="hint">${esc(v.sub||'')}${v.city?' · '+esc(v.city):''}</span>`;
-function xRow(e){const cx=xCtx(e);return `<div class="tk" data-act="editexp" data-id="${e.id}" style="cursor:pointer"><div class="main"><div class="t">${esc(e.vendor)}</div>
+function xRow(e){const cx=xCtx(e);return `<div class="tk" data-act="editexp" data-id="${e.id}" style="cursor:pointer"><div class="main"><div class="t">${esc(e.vendor)}${e.catOk===false?' <span class="tag t-normale" title="Vérifie les articles et choisis la catégorie">catégorie à confirmer</span>':''}</div>
    <div class="d">${fd(e.date)}${e.bankSig?' <span class="hint" title="Date confirmée par le relevé">✔ relevé</span>':' <span class="tag t-normale" title="Pas encore liée à une transaction de relevé">sans relevé</span>'}${e.invoiceNo?' · #'+esc(e.invoiceNo):''}${e.card?' · carte '+esc(e.card):''}${e.receipt?' · 📎':''}${e.place&&e.place.text?' · 📍 '+esc(e.place.text):''}${e.desc?' · '+esc(e.desc):''}</div>
    <div class="d">${xLines(e).map(x=>esc(x.cat||'(sans catégorie)')+(x.est?' ≈':'')+(xLines(e).length>1?' '+money(x.sub):'')).join(' + ')}</div>
    ${e.why?`<div class="d">💬 <b>${esc(e.why)}</b></div>`:''}${cx.all.length?`<div class="d">📅 ${cx.all.map(xEvTxt).join(' · ')}${e.ctx&&!e.why?'':''}</div>`:(e.kind==='dep'&&!e.why?'<div class="d" style="color:var(--mut)">Aucun événement ce jour-là: ajoute une raison si utile.</div>':'')}</div>
@@ -889,7 +890,7 @@ function vExpenses(){
   const l=xFiltered();if(xSort==='asc')l.reverse();
   const opt=(v,t,c)=>`<option value="${v}" ${v===c?'selected':''}>${esc(t)}</option>`;
   let rv=0,dp=0;for(const e of l)for(const x of xLines(e)){if(e.kind==='rev')rv+=+x.sub||0;else dp+=+x.sub||0;}
-  const todo={date:DB.expenses.filter(e=>!e.bankSig).length,est:DB.expenses.filter(e=>xLines(e).some(x=>x.est)).length,noplace:DB.expenses.filter(e=>e.kind==='dep'&&(!e.place||!e.place.text)).length};
+  const todo={cat:DB.expenses.filter(e=>e.catOk===false).length,date:DB.expenses.filter(e=>!e.bankSig).length,est:DB.expenses.filter(e=>xLines(e).some(x=>x.est)).length,noplace:DB.expenses.filter(e=>e.kind==='dep'&&(!e.place||!e.place.text)).length};
   const placed=l.filter(e=>e.place&&e.place.lat!=null).length,unplaced=l.filter(e=>e.place&&e.place.text&&e.place.lat==null&&!e.place.fail).length;
   const body=xMode==='map'?`<div id="map"></div><p class="hint"><b>${placed}</b> reçu(s) sur la carte. ${unplaced?`<b>${unplaced}</b> adresse(s) à placer: <button class="pri" data-act="xgeo" ${geoBusy?'disabled':''}>Placer sur la carte</button> <span class="d">(chaque adresse est envoyée une seule fois à OpenStreetMap)</span>`:''} ${l.filter(e=>!e.place||!e.place.text).length?`· ${l.filter(e=>!e.place||!e.place.text).length} sans lieu (ajoute le lieu dans la fiche).`:''} <label><input type="checkbox" data-set="xShowEv" ${xShowEv?'checked':''}> montrer aussi les événements (carrés bleus)</label> <span id="geoMsg">${esc(geoMsg)}</span></p>`
     :xMode==='journal'?`<div class="card">${xJournal(l)}</div>`
@@ -900,7 +901,7 @@ function vExpenses(){
   <select data-set="xYear"><option value="">Toutes les années</option>${xYears().map(y=>opt(y,y,xYear)).join('')}</select>
   <select data-set="xKind"><option value="">Dépenses + revenus</option>${opt('dep','Dépenses seulement',xKind)}${opt('rev','Revenus seulement',xKind)}</select>
   <select data-set="xCat"><option value="">Toutes les catégories</option>${[...X_REV,...xCatList('dep')].map(c=>opt(c,c,xCat)).join('')}</select>
-  <select data-set="xTodo"><option value="">Tout</option>${opt('date','Sans lien avec un relevé ('+todo.date+')',xTodo)}${opt('est','Répartition estimée ('+todo.est+')',xTodo)}${opt('nofac','Sans no de facture',xTodo)}${opt('norecu','Sans reçu',xTodo)}${opt('noplace','Sans lieu ('+todo.noplace+')',xTodo)}${opt('nowhy','Sans raison',xTodo)}</select>
+  <select data-set="xTodo"><option value="">Tout</option>${opt('cat','Catégories à confirmer ('+todo.cat+')',xTodo)}${opt('date','Sans lien avec un relevé ('+todo.date+')',xTodo)}${opt('est','Répartition estimée ('+todo.est+')',xTodo)}${opt('nofac','Sans no de facture',xTodo)}${opt('norecu','Sans reçu',xTodo)}${opt('noplace','Sans lieu ('+todo.noplace+')',xTodo)}${opt('nowhy','Sans raison',xTodo)}</select>
   <input data-set="xQ" value="${esc(xQ)}" placeholder="Rechercher…"><button class="pri" data-act="newexp">+ Dépense / revenu</button><button data-act="expcsv">Exporter CSV</button></div>
   <div class="grid"><div class="card"><b>Revenus</b><div class="big">${money(rd(rv))}</div></div><div class="card"><b>Dépenses</b><div class="big">${money(rd(dp))}</div></div><div class="card"><b>Résultat</b><div class="big" style="color:${rv-dp<0?'#b3261e':'#1b7a3a'}">${money(rd(rv-dp))}</div></div></div>${body}`;
 }
@@ -980,7 +981,7 @@ function xSave(id,isNew,next){
   if(f.paid&&Math.abs(total-f.paid)>0.015&&!confirm(`Le total des lignes (${total.toFixed(2)} $) diffère du montant payé (${f.paid.toFixed(2)} $). Enregistrer quand même?`))return;
   Object.assign(x,{kind:f.kind,date:f.date,vendor:f.vendor,invoiceNo:f.invoiceNo,lines:ls,sub,tps,tvq,total,pay:f.pay,card:f.card,desc:f.desc,dateOk:!!f.bankSig,why:f.why,ctx:f.ctx});
   if(f.placeText){if(!x.place||x.place.text!==f.placeText)x.place={text:f.placeText,lat:null,lng:null};}else delete x.place;
-  if(!x.why)delete x.why;if(!x.ctx)delete x.ctx;
+  if(!x.why)delete x.why;if(!x.ctx)delete x.ctx;delete x.catOk;
   DB.bank.forEach(t=>{if(t.expId===x.id&&t.sig!==f.bankSig)t.expId='';});
   if(f.bankSig){const t=DB.bank.find(b=>b.sig===f.bankSig);if(t)t.expId=x.id;x.bankSig=f.bankSig;}else delete x.bankSig;
   if(isNew)DB.expenses.push(x);save();closeModal();render();toast('Enregistré');
@@ -1929,6 +1930,7 @@ const A={
   saveexpnext(id,el){return xSave(XF.id,true,true);},
   delexp(id){if(confirm('Supprimer cette ligne ?')){DB.bank.forEach(t=>{if(t.expId===id)t.expId='';});DB.expenses=DB.expenses.filter(e=>e.id!==id);save();closeModal();render();}},
   xmore(){xLimit+=150;render();},
+  xtodocat(){xTodo='cat';xYear=rYear;xKind='';xMode='list';go('expenses');},
   bmore(){bLimit+=200;render();},
   bankcsv(){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';const rows=[['Date','Description','Montant','Compte','Facture entrée']];
     DB.bank.filter(t=>(!bYear||t.date.startsWith(bYear))).sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>rows.push([t.date,t.desc,String(t.amount).replace('.',','),bankLabel(t),t.expId==='__none'?'pas de facture':t.expId?'oui':'non']));
