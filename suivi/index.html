@@ -107,6 +107,19 @@ a.lnk{color:var(--blue);cursor:pointer}
 .ed3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 @media(max-width:900px){.edt{position:static}.ed3{grid-template-columns:1fr}.lnh{display:none}
  .ln{grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}.ln>:first-child{grid-column:1/-1}.ln .amt{grid-column:1/-1;font-size:16px}}
+.cal{width:100%;table-layout:fixed;border-collapse:collapse;border-radius:10px;overflow:hidden}
+.cal th{cursor:default;text-align:center;padding:6px 2px}
+.cal td{vertical-align:top;height:98px;padding:3px 4px;border:1px solid var(--line);background:#fff;overflow:hidden}
+.cal td.dim{background:#fafbfc}.cal td.dim .dn{color:#b5b9bf}
+.cal .dn{font-size:12px;color:var(--mut);display:flex;justify-content:space-between}
+.cal td.today .dn b{background:var(--red);color:#fff;border-radius:10px;padding:0 6px}
+.cal td.clash{box-shadow:inset 0 0 0 2px #f0b27a}
+.chip{font-size:11.5px;line-height:1.35;padding:1px 5px;border-radius:4px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-left:3px solid}
+.chip:hover{filter:brightness(.95)}
+.cal .more{font-size:11px;color:var(--mut);margin-top:2px}
+.stbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid #cfd3d8;border-radius:16px;padding:3px 10px;font-size:12.5px;font-weight:600;background:#fff;cursor:pointer}
+.stbtn.off{opacity:.45}.stbtn i{width:10px;height:10px;border-radius:50%;display:inline-block}
+@media(max-width:760px){.calgrid{display:none}}
 @media print{
   body *{visibility:hidden}
   #docprint,#docprint *{visibility:visible}
@@ -363,7 +376,7 @@ const hav=(a,b,c,d)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b),h=Math
 const kmHome=l=>{const h=S().home;return l.lat==null||!h?null:hav(h.lat,h.lng,l.lat,l.lng);};
 
 /* ====================== navigation ====================== */
-const TABS=[['today','Aujourd\'hui'],['leads','Leads'],['quotes','Soumissions'],['clients','Clients'],['invoices','Factures'],['tasks','À faire'],['history','Historique'],['settings','Réglages']];
+const TABS=[['today','Aujourd\'hui'],['calendar','Calendrier'],['leads','Leads'],['quotes','Soumissions'],['clients','Clients'],['invoices','Factures'],['tasks','À faire'],['history','Historique'],['settings','Réglages']];
 let view='today', clientId=null, qFilter='open', cSearch='', cCat='manettes', iFilter='all', iSearch='';
 let cMode='list', cCity='', cRadius='', cNoAddr=false, tState='open', tCat='', MAP=null, geoBusy=false, geoMsg='';
 function go(v,id){view=v;clientId=id||null;location.hash=id?`${v}/${id}`:v;render();window.scrollTo(0,0);}
@@ -375,7 +388,7 @@ function renderNav(){
 function render(){
   if(!DB){ $('#nav').innerHTML=''; $('#app').innerHTML=(TOKEN&&USER)?`<p class="sub" style="padding:30px">${loginErr?`<span class="err-msg">${esc(loginErr)}</span><br>`:'Chargement des données…'}${loginErr?'<br><button data-act="logout">Se reconnecter</button>':''}</p>`:vLogin(); return; }
   if(MAP){try{MAP.remove();}catch(e){}MAP=null;}
-  renderNav(); const f={today:vToday,leads:vLeads,quotes:vQuotes,clients:vClients,invoices:vInvoices,tasks:vTasks,history:vHistory,settings:vSettings,edit:vEdit,tour:vTour}[view]||vToday; $('#app').innerHTML=f();
+  renderNav(); const f={today:vToday,leads:vLeads,quotes:vQuotes,clients:vClients,invoices:vInvoices,tasks:vTasks,history:vHistory,settings:vSettings,edit:vEdit,tour:vTour,calendar:vCalendar}[view]||vToday; $('#app').innerHTML=f();
   $('#btnUser').textContent='👤 '+(USER||'?');
   if(view==='clients'&&!clientId&&cMode==='map')drawMap();
   if(view==='tour'&&TD)drawStopsMap('tdmap',tdStops());
@@ -621,6 +634,52 @@ function vSettings(){
    <p class="hint">Connecté en tant que <b>${esc(USER)}</b>. Le nom apparaît dans l'historique.</p>
    <p><button data-act="rename">Changer mon nom</button> <button data-act="logout">Déconnecter cet appareil</button></p>
    <p class="hint">« Déconnecter » efface le jeton de cet appareil seulement. Les données restent dans GitHub.</p></div></div>`;
+}
+
+/* ====================== calendrier (automatique) ====================== */
+let calY=new Date().getFullYear(),calM=new Date().getMonth(),calSt=new Set(['lead','hold','confirme','facture']);
+const STG={lead:['Lead','#6b7280','#eef0f3'],hold:['Soumission (hold)','#b86e00','#fff1d6'],confirme:['Confirmé, à facturer','#1a7f4b','#dff3e6'],facture:['Facturé','#2457c5','#e0ebff']};
+function calEvents(){
+  const ev=[];
+  DB.invoices.filter(i=>!i.void&&i.eventDate).forEach(i=>{const c=client(i.clientId),paid=invStatus(i)==='Paid';
+    ev.push({key:'i:'+i.no,stage:'facture',date:i.eventDate,end:(i.event&&i.event.dateEnd)||'',title:(c?c.name:i.billedAs),sub:`${i.no} · ${money(i.total)}${paid?' · payée':' · à recevoir'}`,city:(i.event&&i.event.city)||(i.billTo&&i.billTo.city)||'',paid});});
+  DB.quotes.forEach(q=>{
+    if(q.invoiceNo&&DB.invoices.some(i=>i.no===q.invoiceNo&&!i.void&&i.eventDate))return;   // déjà affichée via sa facture
+    const date=q.eventDate||(q.event&&q.event.date);if(!date)return;
+    let stage;if(q.status==='piste'||q.status==='a_envoyer')stage='lead';else if(q.status==='envoyee')stage='hold';else if(q.status==='acceptee')stage=q.invoiceNo?'facture':'confirme';else return;
+    const c=client(q.clientId);
+    ev.push({key:'q:'+q.id,stage,date,end:q.eventEnd||(q.event&&q.event.dateEnd)||'',title:c?c.name:q.title,sub:`${q.title}${q.total?' · '+money(q.total):''}${qExpired(q)?' · validité dépassée':''}`,city:(q.event&&q.event.city)||'',exp:qExpired(q)});});
+  return ev;
+}
+function calByDay(ev){const m={};ev.forEach(e=>{let d=e.date;const end=e.end&&e.end>e.date?e.end:e.date;for(let n=0;n<31&&d<=end;n++){(m[d]=m[d]||[]).push(e);d=addDays(d,1);}});return m;}
+function vCalendar(){
+  const all=calEvents(),ev=all.filter(e=>calSt.has(e.stage)),by=calByDay(ev),first=new Date(calY,calM,1),t=today();
+  const lead=(first.getDay()+6)%7,days=new Date(calY,calM+1,0).getDate(),cells=Math.ceil((lead+days)/7)*7;
+  const mo=ev.filter(e=>{const end=e.end&&e.end>e.date?e.end:e.date;return end>=iso(first)&&e.date<=iso(new Date(calY,calM,days));}).sort((a,b)=>a.date.localeCompare(b.date));
+  const cnt=k=>all.filter(e=>e.stage===k&&e.date.slice(0,7)===`${calY}-${pad(calM+1)}`).length;
+  const chip=e=>`<div class="chip" style="background:${STG[e.stage][2]};border-color:${STG[e.stage][1]};color:#222" data-act="calopen" data-id="${esc(e.key)}" title="${esc(e.title+' — '+e.sub)}">${e.exp?'⌛ ':''}${esc(e.title)}</div>`;
+  const nm=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  let rows='';
+  for(let r=0;r<cells/7;r++){rows+='<tr>';for(let c=0;c<7;c++){const n=r*7+c-lead+1,out=n<1||n>days,d=iso(new Date(calY,calM,n)),es=by[d]||[];
+    const real=es.filter(e=>e.stage!=='lead'),clash=new Set(real.map(e=>e.key)).size>1;
+    rows+=`<td class="${out?'dim':''} ${d===t?'today':''} ${clash?'clash':''}" title="${clash?'Plusieurs engagements le même jour':''}"><div class="dn"><b>${new Date(calY,calM,n).getDate()}</b>${clash?'<span title="Chevauchement">⚠</span>':''}</div>${es.slice(0,3).map(chip).join('')}${es.length>3?`<div class="more">+ ${es.length-3} autre(s)</div>`:''}</td>`;}rows+='</tr>';}
+  return `<h2>Calendrier</h2><p class="sub">Se remplit automatiquement avec les dates d'événement de tes leads, soumissions et factures. Clique un élément pour l'ouvrir.</p>
+  <div class="bar"><button data-act="calprev">‹</button><b style="min-width:150px;text-align:center;font-size:16px;text-transform:capitalize">${nm[calM]} ${calY}</b><button data-act="calnext">›</button><button data-act="caltoday">Aujourd'hui</button>
+   <span style="flex:1"></span>${Object.entries(STG).map(([k,[l,col]])=>`<span class="stbtn ${calSt.has(k)?'':'off'}" data-act="calst" data-id="${k}"><i style="background:${col}"></i>${l} <span class="d" style="font-size:11.5px">(${cnt(k)})</span></span>`).join('')}
+   <button data-act="calics" title="Télécharge un fichier à importer dans Outlook, Google Agenda ou ton téléphone">⬇ Exporter (.ics)</button></div>
+  <table class="cal calgrid"><tr>${['lun.','mar.','mer.','jeu.','ven.','sam.','dim.'].map(x=>`<th>${x}</th>`).join('')}</tr>${rows}</table>
+  <div class="card" style="margin-top:14px"><h3>Ce mois-ci <span class="cnt">${mo.length}</span></h3>
+   ${mo.map(e=>`<div class="row" style="cursor:pointer" data-act="calopen" data-id="${esc(e.key)}"><div style="width:96px;font-weight:600">${fd(e.date).replace(/ \d{4}$/,'')}${e.end&&e.end>e.date?'<br><span class="d">→ '+fd(e.end).replace(/ \d{4}$/,'')+'</span>':''}</div>
+    <div class="main"><div class="t">${esc(e.title)}</div><div class="d">${esc(e.sub)}${e.city?' · '+esc(e.city):''}</div></div><span class="tag" style="background:${STG[e.stage][2]};color:${STG[e.stage][1]}">${STG[e.stage][0]}</span></div>`).join('')||'<div class="empty">Rien ce mois-ci.</div>'}</div>
+  <p class="hint" style="margin-top:8px">⚠ = plusieurs engagements (hold, confirmé ou facturé) le même jour. ⌛ = soumission envoyée dont la validité est dépassée. Les factures sans date d'événement (${DB.invoices.filter(i=>!i.void&&!i.eventDate).length}) n'apparaissent pas.</p>`;
+}
+function calIcs(){
+  const esc2=x=>String(x).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n'),ymd=d=>d.replace(/-/g,''),stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+  const tag={lead:'LEAD',hold:'HOLD',confirme:'CONFIRMÉ',facture:'FACTURÉ'};
+  const ev=calEvents().filter(e=>calSt.has(e.stage)&&(e.end||e.date)>=today());
+  const body=ev.map(e=>['BEGIN:VEVENT','UID:'+e.key.replace(/[^\w:-]/g,'')+'@mgbooking',`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${ymd(e.date)}`,`DTEND;VALUE=DATE:${ymd(addDays(e.end&&e.end>e.date?e.end:e.date,1))}`,
+    `SUMMARY:${esc2('['+tag[e.stage]+'] '+e.title)}`,`DESCRIPTION:${esc2(e.sub+(e.city?' · '+e.city:''))}`,'END:VEVENT'].join('\r\n')).join('\r\n');
+  return 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//mG Booking//FR\r\nCALSCALE:GREGORIAN\r\nX-WR-CALNAME:mG Booking\r\n'+body+(body?'\r\n':'')+'END:VCALENDAR\r\n';
 }
 
 /* ====================== vue: leads ====================== */
@@ -1385,6 +1444,12 @@ const A={
   tdup(id){const i=+id;if(i>0){[TD.dates[i-1],TD.dates[i]]=[TD.dates[i],TD.dates[i-1]];TD.touched=true;render();}},
   tddown(id){const i=+id;if(i<TD.dates.length-1){[TD.dates[i+1],TD.dates[i]]=[TD.dates[i],TD.dates[i+1]];TD.touched=true;render();}},
   tdkm(){tdKm();},tdgeo(){tdGeocode();},tdsave(){tdSave();},
+  calprev(){calM--;if(calM<0){calM=11;calY--;}render();},
+  calnext(){calM++;if(calM>11){calM=0;calY++;}render();},
+  caltoday(){const n=new Date();calY=n.getFullYear();calM=n.getMonth();render();},
+  calst(id){if(calSt.has(id))calSt.delete(id);else calSt.add(id);render();},
+  calopen(id){if(id.startsWith('i:'))A.viewinv(id.slice(2));else A.editq(id.slice(2));},
+  calics(){const b=new Blob([calIcs()],{type:'text/calendar'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='mg-booking-calendrier.ics';a.click();toast('Calendrier téléchargé: importe-le dans Outlook ou Google Agenda');},
   newinvoice(){ED=edNew('invoice');go('edit','x');},
   newest(){ED=edNew('estimate');go('edit','x');},
   newinvfor(id){ED=edNew('invoice',id);go('edit','x');},
