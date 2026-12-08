@@ -1687,10 +1687,10 @@ const A={
   billed(id){const q=qById(id);const pre={eventDate:q.eventDate||'',notes:q.estimateNo&&q.notes?q.notes.replace(/\n\(Statut déduit:[^)]*\)/,''):'',linkQuote:q.id};ED=edNew('invoice',q.clientId,pre);if(q.event)edEventFrom(ED,q.event);
     if(q.lines&&q.lines.length)ED.lines=q.lines.map(l=>({desc:l.desc,qty:l.qty,unit:l.unit||'',rate:l.rate,discType:l.discType||'$',discVal:l.discVal!=null?l.discVal:(l.discount||''),taxable:l.taxable!==false}));
     else if(q.amount)ED.lines.push({desc:q.activities||q.title,qty:1,unit:'',rate:q.amount,discType:'%',discVal:'',taxable:true});go('edit','x');},
-  paid(id,el){const i=DB.invoices.find(x=>x.no===el.dataset.no);const rest=r2(i.total-paidOf(i));i.payments=(i.payments||[]).concat(rest>0?[{date:today(),amount:rest,method:'',note:''}]:[]);i.paid=i.total;i.status='Paid';save();render();toast(`${i.no} marquée payée`);},
+  paid(id,el){const i=DB.invoices.find(x=>x.no===el.dataset.no);const rest=r2(i.total-paidOf(i));i.payments=(i.payments||[]).concat(rest>0?[{date:today(),amount:rest,method:'',note:''}]:[]);i.paid=i.total;i.status='Paid';save(rest>0?`Paiement enregistré: ${money(rest)} (facture marquée payée)`:'Facture marquée payée');render();toast(`${i.no} marquée payée`);},
   paydep(id,el){const i=DB.invoices.find(x=>x.no===el.dataset.no),t=DB.bank.find(b=>b.sig===el.dataset.sig);if(!i||!t)return;
     if(t.invNo)return alert('Ce dépôt est déjà associé à la facture '+t.invNo+'.');const bal=balOf(i);if(Math.abs(t.amount-bal)>0.005)return alert('Le montant du dépôt ne correspond pas au solde de la facture.');
-    i.payments=(i.payments||[]).concat([{date:t.date,amount:bal,method:'Dépôt bancaire ('+t.src+')',note:'Relevé: '+t.desc}]);i.paid=i.total;i.status='Paid';t.invNo=i.no;save();render();toast(`${i.no} marquée payée (dépôt du ${fd(t.date)})`);},
+    i.payments=(i.payments||[]).concat([{date:t.date,amount:bal,method:'Dépôt bancaire ('+t.src+')',note:'Relevé: '+t.desc}]);i.paid=i.total;i.status='Paid';t.invNo=i.no;save(`Paiement confirmé: ${money(bal)}, dépôt du ${fd(t.date)} (${t.src})`);render();toast(`${i.no} marquée payée (dépôt du ${fd(t.date)})`);},
   newtaskfor(id){taskForm({id:uid('t'),title:'',category:'ventes',priority:'normale',due:'',status:'todo',notes:'',linked:id,created:today(),doneAt:''},true);},
   cmods(id){const c=client(id);hQ=c?c.name:'';hU='';go('history');},
   newfu(id){fuForm({id:uid('f'),clientId:id,date:today(),type:'courriel',text:'',ref:''},true);},
