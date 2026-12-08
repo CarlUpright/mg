@@ -144,8 +144,8 @@ a.lnk{color:var(--blue);cursor:pointer}
 // Chaque sauvegarde = un commit (auteur = la personne) + une ligne dans history/AAAA-MM.jsonl.
 const REPO='CarlUpright/mg-booking-data', GH='https://api.github.com';
 const LSK={user:'mgbooking.user',token:'mgbooking.token',pend:'mgbooking.pendingHistory'};
-const COLS={clients:{key:'id',type:'client'},quotes:{key:'id',type:'soumission'},invoices:{key:'no',type:'facture'},tasks:{key:'id',type:'tâche'}};
-function normDB(db){db.tasks=db.tasks||[];db.clients=db.clients||[];db.quotes=db.quotes||[];db.invoices=db.invoices||[];db.settings=db.settings||{};db.settings.company=db.settings.company||{};
+const COLS={clients:{key:'id',type:'client'},quotes:{key:'id',type:'soumission'},invoices:{key:'no',type:'facture'},tasks:{key:'id',type:'tâche'},tours:{key:'id',type:'tournée'}};
+function normDB(db){db.tasks=db.tasks||[];db.tours=db.tours||[];db.clients=db.clients||[];db.quotes=db.quotes||[];db.invoices=db.invoices||[];db.settings=db.settings||{};db.settings.company=db.settings.company||{};
   db.clients.forEach(c=>{c.locations=c.locations||[];c.contacts=c.contacts||[];c.aliases=c.aliases||[];});return db;}
 let DB=null, SHA=null, ETAG=null, SERVER=null, USER=localStorage.getItem(LSK.user)||'', TOKEN=localStorage.getItem(LSK.token)||'';
 let dirty=0, saving=false, saveTimer=null, retryTimer=null, labels=[], CUR_ACT='', lastSavedAt='', saveState='ok', saveErr='', HIST=null, HISTMONTHS=2, loginErr='';
@@ -192,7 +192,7 @@ const hasChanges=ch=>ch.settings||Object.keys(COLS).some(c=>ch[c].up.length||ch[
 const trunc=v=>{let s=typeof v==='string'?v:JSON.stringify(v);if(s===undefined)s='';return s.length>240?s.slice(0,240)+'…':s;};
 function entLabel(db,c,e){
   if(c==='clients')return e.name;
-  if(c==='tasks')return e.title;
+  if(c==='tasks'||c==='tours')return c==='tasks'?e.title:e.name;
   const cl=(db.clients||[]).find(x=>x.id===e.clientId);const cn=cl?cl.name:'?';
   return c==='quotes'?`${e.title} — ${cn}`:`${e.no} — ${cn}`;
 }
@@ -369,15 +369,17 @@ let cMode='list', cCity='', cRadius='', cNoAddr=false, tState='open', tCat='', M
 function go(v,id){view=v;clientId=id||null;location.hash=id?`${v}/${id}`:v;render();window.scrollTo(0,0);}
 window.addEventListener('hashchange',()=>{const [v,id]=location.hash.slice(1).split('/');if(v&&v!==view+(clientId?'':'')||id!==clientId){view=v||'today';clientId=id||null;render();}});
 function renderNav(){
-  const n={today:followUps().filter(q=>q.followUpDate<=today()).length+toSend().length+toBill().length+recontact().length+tasksDue().length,leads:leads().length,tasks:openTasks().filter(x=>x.due&&x.due<=today()).length};
+  const n={today:followUps().filter(q=>q.followUpDate<=today()).length+toSend().length+toBill().length+recontact().length+tasksDue().length+tourStaleList().length,leads:leads().length,tasks:openTasks().filter(x=>x.due&&x.due<=today()).length};
   $('#nav').innerHTML=TABS.map(([k,l])=>`<a data-go="${k}" class="${view===k?'on':''}">${l}${n[k]?`<span class="n">${n[k]}</span>`:''}</a>`).join('');
 }
 function render(){
   if(!DB){ $('#nav').innerHTML=''; $('#app').innerHTML=(TOKEN&&USER)?`<p class="sub" style="padding:30px">${loginErr?`<span class="err-msg">${esc(loginErr)}</span><br>`:'Chargement des données…'}${loginErr?'<br><button data-act="logout">Se reconnecter</button>':''}</p>`:vLogin(); return; }
   if(MAP){try{MAP.remove();}catch(e){}MAP=null;}
-  renderNav(); const f={today:vToday,leads:vLeads,quotes:vQuotes,clients:vClients,invoices:vInvoices,tasks:vTasks,history:vHistory,settings:vSettings,edit:vEdit}[view]||vToday; $('#app').innerHTML=f();
+  renderNav(); const f={today:vToday,leads:vLeads,quotes:vQuotes,clients:vClients,invoices:vInvoices,tasks:vTasks,history:vHistory,settings:vSettings,edit:vEdit,tour:vTour}[view]||vToday; $('#app').innerHTML=f();
   $('#btnUser').textContent='👤 '+(USER||'?');
   if(view==='clients'&&!clientId&&cMode==='map')drawMap();
+  if(view==='tour'&&TD)drawStopsMap('tdmap',tdStops());
+  if(view==='edit'&&ED&&ED.tourId)drawTourMapFor(ED.tourId,'qmap');
 }
 function vLogin(){
   return `<div class="card login"><h2>Connexion</h2><p class="sub">Les données sont dans un dépôt GitHub privé. Cet appareil a besoin d'un jeton d'accès (une seule fois).</p>
@@ -435,7 +437,7 @@ function vToday(){
   <div class="grid">
    <div class="card"><h3>Rappels à faire <span class="cnt ${lateN?'red':''}">${due.length}</span></h3>
     <p class="hint">Soumissions envoyées sans réponse (rappel ${S().followUpDays} j après l'envoi) et pistes datées. ${later?`${later} autre(s) plus tard.`:''}</p>
-    ${due.length?due.map(q=>qRow(q,{info:`${tag(q.status,STATUS[q.status])} ${q.sentDate?`envoyée ${fd(q.sentDate)} · `:''}rappel ${relDay(q.followUpDate)}${q.followUps?` · ${q.followUps} relance(s) déjà faite(s)`:''}`,
+    ${due.length?due.map(q=>qRow(q,{info:`${tag(q.status,STATUS[q.status])} ${q.sentDate?`envoyée ${fd(q.sentDate)} · `:''}rappel ${relDay(q.followUpDate)}${q.followUps?` · ${q.followUps} relance(s) déjà faite(s)`:''}${validOf(q)?` · valide jusqu'au ${fd(validOf(q))}${qExpired(q)?' <span class="late">(expirée)</span>':''}`:''}`,
       btns:`<button class="pri" data-act="relance" data-id="${q.id}">Relancé ✓</button><button data-act="snooze" data-id="${q.id}">+3 j</button><button data-act="accept" data-id="${q.id}">Acceptée</button><button data-act="lost" data-id="${q.id}">Sans suite</button><button data-act="editq" data-id="${q.id}">…</button>`})).join(''):'<div class="empty">Aucun rappel pour cette semaine. 🎉</div>'}
    </div>
    <div class="card"><h3>Soumissions à envoyer <span class="cnt ${ts.length?'red':''}">${ts.length}</span></h3>
@@ -454,6 +456,8 @@ function vToday(){
     ${tk.length?tk.slice(0,8).map(x=>`<div class="tk"><div class="main"><div class="t">${esc(x.title)}</div><div class="d"><span class="tag t-${x.priority}">${PRIO[x.priority]}</span> ${esc(TASK_CATS[x.category]||x.category)}${x.due?` · ${relDay(x.due)}`:''}</div></div>
       <div class="acts"><button class="pri" data-act="tdone" data-id="${x.id}">Fait ✓</button></div></div>`).join(''):'<div class="empty">Rien d\'urgent.</div>'}
    </div>
+   ${tourStaleList().length?`<div class="card" style="border-color:#f0b27a"><h3>Tournées à revoir <span class="cnt red">${tourStaleList().length}</span></h3><p class="hint">Une soumission d'une tournée a été modifiée : les frais partagés des autres dates sont peut-être à recalculer.</p>
+    ${tourStaleList().map(({tour,qs})=>`<div class="row"><div class="main"><div class="t">${esc(tour.name)}</div><div class="d">${qs.length} soumission(s) à recalculer — ${esc(qs[0].tourStale.reason)} (par ${esc(qs[0].tourStale.by)}, ${fd(qs[0].tourStale.at.slice(0,10))})</div></div><div class="acts"><button class="pri" data-act="opentour" data-id="${tour.id}">Ouvrir la tournée</button></div></div>`).join('')}</div>`:''}
    <div class="card"><h3>À facturer <span class="cnt ${tb.length?'red':''}">${tb.length}</span></h3>
     <p class="hint">Soumissions acceptées dont l'événement est passé et sans numéro de facture.</p>
     ${tb.length?tb.map(q=>qRow(q,{info:`événement passé depuis ${diffDays(t,q.eventDate)} j`,btns:`<button class="pri" data-act="billed" data-id="${q.id}">Facturée…</button>`})).join(''):'<div class="empty">Tout est facturé.</div>'}
@@ -473,12 +477,13 @@ function vQuotes(){
     .sort((a,b)=>(b.sentDate||b.created||'').localeCompare(a.sentDate||a.created||''));
   const opts=[['open','En cours'],['all','Toutes'],...Object.entries(STATUS)];
   return `<h2>Soumissions</h2><p class="sub">Pistes, soumissions envoyées et leur suivi. Quand tu marques « Envoyée », le rappel est créé automatiquement à +${S().followUpDays} jours.</p>
-  <div class="bar"><select data-set="qFilter">${opts.map(([k,l])=>`<option value="${k}" ${k===f?'selected':''}>${l}</option>`).join('')}</select><button class="pri" data-act="newq">+ Nouvelle soumission</button></div>
-  <table><tr><th>Client</th><th>Objet</th><th>Événement</th><th class="num">Montant</th><th>Statut</th><th>Rappel</th><th></th></tr>
+  <div class="bar"><select data-set="qFilter">${opts.map(([k,l])=>`<option value="${k}" ${k===f?'selected':''}>${l}</option>`).join('')}</select><button class="pri" data-act="newq">+ Nouvelle soumission</button> <button data-act="newtour">+ Tournée (plusieurs dates)</button></div>
+  ${DB.tours.length?`<div class="card" style="margin-bottom:14px"><h3>Tournées</h3>${DB.tours.map(t=>{const ms=t.quoteIds.map(id=>qById(id)).filter(Boolean);return `<div class="row"><div class="main"><div class="t"><a class="lnk" data-act="opentour" data-id="${t.id}">${esc(t.name)}</a></div><div class="d">${ms.length} date(s) · ${t.mode==='divise'?'frais partagés':'le 1er contrat paie le trajet'}${ms.some(q=>q.tourStale)?' · <span class="late">à recalculer</span>':''}</div></div></div>`}).join('')}</div>`:''}
+  <table><tr><th>Client</th><th>Objet</th><th>Événement</th><th class="num">Montant</th><th>Statut</th><th>Rappel</th><th>Valide jusqu'au</th><th></th></tr>
   ${list.map(q=>{const c=client(q.clientId);return `<tr><td><a class="lnk" data-client="${c.id}">${esc(c.name)}</a></td><td>${esc(q.title)}${q.invoiceNo?` <span class="d">(${q.invoiceNo})</span>`:''}</td>
    <td>${fd(q.eventDate)}</td><td class="num">${q.amount!=null?money(q.amount):'—'}</td><td>${tag(q.status,STATUS[q.status])}${q.sentDate?`<div class="d">envoyée ${fd(q.sentDate)}</div>`:''}</td>
-   <td>${OPEN.includes(q.status)&&q.followUpDate?fd(q.followUpDate)+'<br>'+relDay(q.followUpDate):'—'}</td>
-   <td style="white-space:nowrap">${q.status==='a_envoyer'||q.status==='piste'?`<button class="pri" data-act="sent" data-id="${q.id}">Envoyée ✓</button> `:''}<button data-act="editq" data-id="${q.id}">Modifier</button></td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Aucune soumission.</td></tr>'}</table>`;
+   <td>${OPEN.includes(q.status)&&q.followUpDate?fd(q.followUpDate)+'<br>'+relDay(q.followUpDate):'—'}</td><td>${validOf(q)&&q.status!=='refusee'&&q.status!=='sans_suite'?fd(validOf(q))+(qExpired(q)?' <span class="late">expirée</span>':''):'—'}</td>
+   <td style="white-space:nowrap">${q.status==='a_envoyer'||q.status==='piste'?`<button class="pri" data-act="sent" data-id="${q.id}">Envoyée ✓</button> `:''}<button data-act="editq" data-id="${q.id}">Modifier</button></td></tr>`}).join('')||'<tr><td colspan="8" class="empty">Aucune soumission.</td></tr>'}</table>`;
 }
 
 /* ====================== vue: clients ====================== */
@@ -601,6 +606,9 @@ function vSettings(){
    <label>Adresse de départ (pour calculer les km avec Google)</label><input data-pricing="homeAddress" value="${esc(PR_().homeAddress)}" placeholder="rue, ville, QC, Canada">
    <label>Montage / démontage (heures)</label>
    ${[['mario','Team Mario'],['arcade','Arcade Géante'],['mini','Mini-Arcade']].map(([k,l])=>`<div class="two" style="margin-bottom:4px"><div><span class="d" style="font-size:12px">${l} — montage</span><input type="number" step="any" data-pricing-t="${k}:0" value="${PR_().times[k][0]}"></div><div><span class="d" style="font-size:12px">${l} — démontage</span><input type="number" step="any" data-pricing-t="${k}:1" value="${PR_().times[k][1]}"></div></div>`).join('')}</div>
+  <div class="card"><h3>Conditions imprimées</h3>
+   <label>Conditions d'annulation (toujours imprimées sur les factures et les soumissions)</label><textarea data-settingtxt="cancelTerms" rows="4">${esc(cancelText())}</textarea>
+   <label>Validité d'une soumission (jours)</label><input type="number" min="1" value="${validDays()}" data-setting="estimateValidDays"></div>
   <div class="card"><h3>Mon entreprise (en-tête des factures)</h3>
    ${[['name','Nom'],['street','Adresse'],['city','Ville'],['postal','Code postal'],['phone','Téléphone'],['email','Courriel'],['tpsNo','No de TPS'],['tvqNo','No de TVQ']].map(([k,l])=>`<label>${l}</label><input value="${esc((S().company||{})[k]||'')}" data-company="${k}">`).join('')}
    <div class="two"><div><label>TPS (%)</label><input type="number" step="0.001" value="${S().tpsRate}" data-setting="tpsRate"></div><div><label>TVQ (%)</label><input type="number" step="0.001" value="${S().tvqRate}" data-setting="tvqRate"></div></div>
@@ -700,14 +708,16 @@ function docHTML(kind,d){
   const pay=kind==='facture'?payText(d.payShow):'';
   const nts=kind==='facture'?(d.notes||''):(d.docNotes!==undefined?d.docNotes:(d.estimateNo?(d.notes||''):''));
   return `<div id="docprint" class="doc"><div class="dh"><div><h4>${kind==='facture'?'FACTURE':'SOUMISSION'}</h4><div style="font-size:12.5px;line-height:1.5;margin-top:6px">${esc(co.name||'')}<br>${esc(co.street||'')}<br>${esc(co.city||'')}${co.province?', '+esc(co.province):''} ${esc(co.postal||'')}<br>${esc(co.phone||'')}${co.email?' · '+esc(co.email):''}${kind==='facture'?`<br>TPS ${esc(co.tpsNo||'')} · TVQ ${esc(co.tvqNo||'')}`:''}</div></div>
-   <div style="text-align:right;font-size:13px;line-height:1.6"><b>${kind==='facture'?'Facture':'Soumission'} # ${esc(no)}</b><br>Date: ${fd(date)}${d.dueDate?`<br>Échéance: ${fd(d.dueDate)}`:''}${d.terms?`<br>Conditions: ${esc(d.terms)}`:''}</div></div>
+   <div style="text-align:right;font-size:13px;line-height:1.6"><b>${kind==='facture'?'Facture':'Soumission'} # ${esc(no)}</b><br>Date: ${fd(date)}${kind!=='facture'?`<br>Valide jusqu'au : ${fd(d.validUntil||addDays(date,validDays()))}`:''}${d.dueDate?`<br>Échéance: ${fd(d.dueDate)}`:''}${d.terms?`<br>Conditions: ${esc(d.terms)}`:''}</div></div>
    <div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:12px"><div style="flex:1;min-width:200px"><b>${kind==='facture'?'Facturer à':'Pour'}</b><br>${esc(bt.name)}<br>${esc(bt.street||'')}${bt.street?'<br>':''}${esc([bt.city,bt.postal].filter(Boolean).join(' '))}</div>${evHTML(d)}</div>
    <table><tr><th>Description</th><th class="num">Qté</th><th class="num">Tarif</th><th class="num">Montant</th></tr>
    ${lines.map(l=>`<tr><td>${esc(l.desc)}</td><td class="num">${l.qty}${l.unit?' '+esc(l.unit):''}</td><td class="num">${money(l.rate)}</td><td class="num">${money(l.amount)}${l.discount?`<div class="d" style="font-size:11.5px;color:var(--mut)">rabais ${money(l.discount)}</div>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Aucune ligne enregistrée.</td></tr>'}</table>
    <div class="tot"><div><span>Sous-total</span><span>${money(sub)}</span></div>${disc?`<div><span>Rabais${d.discType==='%'&&d.discVal?` (${d.discVal} %)`:''}</span><span>-${money(disc)}</span></div>`:''}
     ${tps||tvq?`<div><span>TPS (${S().tpsRate}%)</span><span>${money(tps)}</span></div><div><span>TVQ (${S().tvqRate}%)</span><span>${money(tvq)}</span></div>`:''}
     <div class="big"><span>Total</span><span>${money(total)}</span></div>${kind==='facture'?`<div><span>Payé</span><span>${money(paid)}</span></div><div><span>Solde dû</span><span>${money(Math.max(0,Math.round((total-paid)*100)/100))}</span></div>`:''}</div>
+   ${kind==='soumission'?extrasHTML(d):''}
    ${nts?`<div class="nt">${esc(nts.replace(/^Pour animation du\s*:?\s*/,'Pour animation du : '))}</div>`:''}
+   ${cancelHTML(nts)}
    ${pay?`<div class="pay">${esc(pay)}</div>`:(kind==='facture'?'<div class="pay" style="color:#999">Coordonnées de paiement: à ajouter dans Réglages (sur cet appareil).</div>':'')}</div>`;
 }
 function showDoc(kind,d){
@@ -721,7 +731,7 @@ const fdLong=s=>{const d=parse(s);return d.getDate()+' '+MOIS_LONG[d.getMonth()]
 const catalogSorted=()=>(S().catalog||[]).slice().sort((a,b)=>(b.last||'').localeCompare(a.last||'')||b.uses-a.uses);
 function edNew(kind,clientId,pre){
   const d={kind,isNew:true,origNo:'',no:'',clientId:clientId||'',date:today(),termsDays:+String(S().terms||'30').replace(/\D/g,'')||30,dueDate:'',eventDate:'',notes:'',applyTax:true,
-    lines:[],discType:'%',discVal:'',payments:[],sent:false,linkQuote:'',billName:'',street:'',city:'',postal:'',contactName:'',email:'',phone:'',locIdx:'0',saveToClient:!clientId,touched:false,evSame:true,evLoc:'same',evName:'',evStreet:'',evCity:'',evPostal:'',evDateEnd:'',evStart:'',evEnd:'',evSetup:'',evContact:'',evPhone:'',evNotes:'',saveVenue:false,as:{kmFrom:'',kmBack:'',indoor:false,meals:false,pkgs:[]},qStatus:'a_envoyer',qTitle:'',qFollow:'',qSource:'',qNotes:''};
+    lines:[],discType:'%',discVal:'',payments:[],sent:false,linkQuote:'',billName:'',street:'',city:'',postal:'',contactName:'',email:'',phone:'',locIdx:'0',saveToClient:!clientId,touched:false,evSame:true,evLoc:'same',evName:'',evStreet:'',evCity:'',evPostal:'',evDateEnd:'',evStart:'',evEnd:'',evSetup:'',evContact:'',evPhone:'',evNotes:'',saveVenue:false,extras:[],validUntil:'',validManual:false,tourId:'',as:{kmFrom:'',kmBack:'',indoor:false,meals:false,pkgs:[]},qStatus:'a_envoyer',qTitle:'',qFollow:'',qSource:'',qNotes:''};
   Object.assign(d,pre||{});const c=clientId&&client(clientId);if(c)edFillFromClient(d,c,0);return d;
 }
 function edFillFromClient(d,c,idx){
@@ -738,12 +748,12 @@ function edFromDoc(kind,x){
   const c=client(x.clientId)||{},bt=x.billTo||{},noTax=((x.tps||0)===0&&(x.tvq||0)===0);
   const d=edNew(kind,x.clientId,{isNew:false,origNo:kind==='invoice'?x.no:x.estimateNo,no:kind==='invoice'?x.no:x.estimateNo,date:kind==='invoice'?x.date:(x.sentDate||x.created),
     termsDays:termsDays(x),dueDate:x.dueDate||'',eventDate:x.eventDate||'',notes:x.notes||'',applyTax:!noTax,
-    lines:(x.lines||[]).map(l=>({desc:l.desc,qty:l.qty,unit:l.unit||'',rate:l.rate,discType:l.discType||'$',discVal:l.discVal!=null?l.discVal:(l.discount||''),taxable:l.taxable!==false})),
+    lines:(x.lines||[]).map(l=>({desc:l.desc,qty:l.qty,unit:l.unit||'',rate:l.rate,discType:l.discType||'$',discVal:l.discVal!=null?l.discVal:(l.discount||''),taxable:l.taxable!==false,auto:l.auto})),
     discType:x.discType||'$',discVal:x.discVal!=null?x.discVal:(x.discount||''),sent:kind==='invoice'?!!x.sent:(x.status!=='a_envoyer'&&x.status!=='piste'),saveToClient:false,payShow:x.payShow||null,
     payments:(x.payments&&x.payments.length)?clone(x.payments):(kind==='invoice'&&paidOf(x)>0?[{date:'',amount:paidOf(x),method:'',note:'(importé de Tiny Invoice)'}]:[])});
   d.billName=bt.name||x.billedAs||c.name||'';d.street=bt.street||'';d.city=bt.city||'';d.postal=bt.postal||'';
   edEventFrom(d,x.event||{date:x.eventDate||''});
-  if(kind==='estimate'){d.linkQuote=x.id;d.qStatus=x.status;d.qTitle=x.title||'';d.qFollow=x.followUpDate||'';d.qSource=x.source||'';d.origNo=x.estimateNo||'';d.no=x.estimateNo||'';
+  if(kind==='estimate'){d.extras=clone(x.extras||[]);d.validUntil=x.validUntil||'';d.validManual=!!x.validUntil;d.tourId=x.tourId||'';d.linkQuote=x.id;d.qStatus=x.status;d.qTitle=x.title||'';d.qFollow=x.followUpDate||'';d.qSource=x.source||'';d.origNo=x.estimateNo||'';d.no=x.estimateNo||'';
     if(x.docNotes!==undefined){d.notes=x.docNotes;d.qNotes=x.notes||'';}
     else if(x.estimateNo){d.notes=(x.notes||'').replace(/\n\(Statut déduit:[^)]*\)/,'');d.qNotes='';}
     else{d.notes='';d.qNotes=x.notes||'';}
@@ -764,10 +774,10 @@ function edCalc(d){
 function edDoc(d){ // document (facture ou soumission) construit depuis le brouillon
   const k=edCalc(d),bt={name:d.billName.trim(),street:d.street.trim(),city:d.city.trim(),province:'QC',postal:d.postal.trim()};
   bt.text=[bt.street,bt.city,'QC',bt.postal].filter(Boolean).join(', ')+', Canada';
-  const lines=d.lines.map((l,i)=>({desc:l.desc,qty:+l.qty||0,unit:l.unit||'',rate:+l.rate||0,discType:l.discType,discVal:+l.discVal||0,discount:k.lines[i].discount,amount:k.lines[i].amount,taxable:l.taxable!==false}));
+  const lines=d.lines.map((l,i)=>({desc:l.desc,qty:+l.qty||0,unit:l.unit||'',rate:+l.rate||0,discType:l.discType,discVal:+l.discVal||0,discount:k.lines[i].discount,amount:k.lines[i].amount,taxable:l.taxable!==false,auto:l.auto}));
   const same=!!d.evSame,ev={same,venueName:same?'':d.evName.trim(),street:same?bt.street:d.evStreet.trim(),city:same?bt.city:d.evCity.trim(),postal:same?bt.postal:d.evPostal.trim(),
     date:d.eventDate||'',dateEnd:d.evDateEnd||'',start:d.evStart||'',end:d.evEnd||'',setup:d.evSetup||'',contactName:d.evContact.trim(),contactPhone:d.evPhone.trim(),notes:d.evNotes.trim()};
-  return{k,bt,ev,lines,common:{clientId:d.clientId,billedAs:bt.name,billTo:bt,lines,subtotal:k.subtotal,discount:k.discount,discType:d.discType,discVal:+d.discVal||0,tps:k.tps,tvq:k.tvq,total:k.total,notes:d.notes,eventDate:d.eventDate,event:ev}};
+  return{k,bt,ev,lines,common:{clientId:d.clientId,billedAs:bt.name,billTo:bt,lines,subtotal:k.subtotal,discount:k.discount,discType:d.discType,discVal:+d.discVal||0,tps:k.tps,tvq:k.tvq,total:k.total,notes:d.notes,eventDate:d.eventDate,event:ev,extras:d.kind==='estimate'?(d.extras||[]).filter(x=>x.desc&&String(x.desc).trim()).map(x=>({desc:x.desc,qty:+x.qty||1,unit:x.unit||'',rate:+x.rate||0})):undefined}};
 }
 /* ====================== assistant de soumission (règles de soumission_v3) ====================== */
 const MAPS_SITE_KEY='AIzaSyAnJWKpeJ6peNNY3UHfnEQIUr7Q1Sub4GU'; // clé déjà publique dans soumission_v3.html, restreinte à manettesgeantes.ca et à l'API Routes
@@ -827,6 +837,7 @@ function asText(d,results){
     let t=title+(dateTxt?' · '+dateTxt:'')+'\n\n';
     r.lines.forEach(l=>{if(!l.qty)return;t+=`${l.desc}${l.rate===0?' = fourni':` = ${asNum(l.qty)} x ${asNum(l.rate)}$ = ${r2(l.qty*l.rate).toFixed(2)}$`}\n`;});
     t+=`Total : ${r.sub.toFixed(2)}$ + taxes\n`;
+    const ex=asExtras(r.lines,d.as.indoor);if(ex.length)t+='\nExtras possibles (en sus, + taxes) :\n'+ex.map(x=>`- ${x.desc} : +${asNum(x.rate)}$${x.unit?' / '+x.unit:''}`).join('\n')+'\n';
     if(r.sched.length)t+='\n'+r.sched.map(([m,l])=>`${tlabel(m)} - ${l}`).join('\n')+'\n';
     return t.trimEnd();
   }).join('\n\n------------------------------------------------------\n\n');
@@ -876,6 +887,236 @@ async function asKm(){
   }catch(e){say('Erreur Google: '+e.message,true);}
 }
 
+/* ====================== conditions, validité, extras ====================== */
+const CANCEL_DEF="En cas d'annulation à moins de 2 semaines, des frais de 50 % seront chargés.\nEn cas d'annulation à moins de 48 h, des frais de 100 % seront chargés.";
+const cancelText=()=>S().cancelTerms!==undefined?S().cancelTerms:CANCEL_DEF;
+const validDays=()=>+S().estimateValidDays||30;
+const validOf=q=>q.validUntil||((q.sentDate||q.created)?addDays(q.sentDate||q.created,validDays()):'');
+const qExpired=q=>q.status==='envoyee'&&validOf(q)&&validOf(q)<today();
+function cancelHTML(nts){const t=String(cancelText()||'').trim();if(!t||/annulation/i.test(nts||''))return '';return `<div class="nt" style="font-size:12.5px;color:#444"><b>Conditions d'annulation</b>\n${esc(t)}</div>`;}
+function extrasHTML(d){
+  const ex=(d.extras||[]).filter(x=>x.desc);if(!ex.length)return '';
+  return `<div style="margin-top:12px"><b>Extras possibles</b> <span style="color:#666;font-size:12px">(non inclus dans le total, taxes en sus)</span><table style="margin-top:4px">${ex.map(x=>`<tr><td>${esc(x.desc)}</td><td class="num">+ ${money((+x.qty||1)*(+x.rate||0))}${x.unit&&(+x.qty||1)===1?' / '+esc(x.unit):''}${(+x.qty||1)!==1?` <span style="color:#666;font-size:11.5px">(${x.qty} ${esc(x.unit||'')} × ${money(x.rate)})</span>`:''}</td></tr>`).join('')}</table></div>`;
+}
+function asExtras(lines,indoor){
+  const P=PR_(),has=s=>lines.some(l=>String(l.desc).toLowerCase().includes(s)),out=[];
+  if(!has('mini-arcade'))out.push({desc:"Ajout de la Mini-Arcade",qty:1,unit:'',rate:P.mini});
+  out.push({desc:"Heure d'animation supplémentaire",qty:1,unit:'heure',rate:P.hourExtra});
+  if(has('team mario')&&!has('arcade g'))out.push({desc:"Ajout de l'Arcade Géante",qty:1,unit:'',rate:P.arcade});
+  if(has('arcade g')&&!has('team mario'))out.push({desc:"Ajout de Team Mario Bros",qty:1,unit:'',rate:P.mario});
+  if(has('arcade g')&&!has('intérieur')&&!indoor)out.push({desc:"Surplus pour Arcade Géante à l'intérieur",qty:1,unit:'',rate:P.indoorSurplus});
+  const rc=(S().catalog||[]).find(e=>/rc league/i.test(e.desc));if(rc&&!has('rc league'))out.push({desc:rc.desc,qty:1,unit:rc.unit||'',rate:rc.rate});
+  return out;
+}
+
+/* ====================== tournées (plusieurs dates, frais partagés) ====================== */
+let TD=null;
+function tourCompute(dates,mode){ // règles de soumission_v3: trajet maison → date 1 → date 2 … → maison
+  const P=PR_(),N=dates.length,n=v=>parseFloat(v)||0,blank=v=>String(v==null?'':v).trim()==='';
+  const R=[];
+  dates.forEach((m,i)=>{
+    const from=n(m.kmFrom);
+    if(i===0){const back=!blank(m.kmBack)?n(m.kmBack):from;R.push({from,back,detourAuto:from+back,detour:from+back,T:from+back});return;}
+    const prev=R[i-1],back=!blank(m.kmBack)?n(m.kmBack):R[0].from,detourAuto=Math.max(0,from+back-prev.back),detour=!blank(m.detour)?n(m.detour):detourAuto;
+    R.push({from,back,detourAuto,detour,T:prev.T+detour});
+  });
+  const pk=dates.map(m=>AS_PKGS.find(p=>p.id===m.pkg)||AS_PKGS[0]),arc=pk.map(p=>p.arcade),rN=P.kmNormal,rA=P.kmArcade;
+  const st=[];
+  dates.forEach((m,i)=>{
+    const p=pk[i];let mont=0,demont=0;p.items.forEach(k=>{mont+=P.times[k][0]*60;demont+=P.times[k][1]*60;});
+    const start=tmin(m.start);let end=tmin(m.end);if(start!==null&&end!==null&&end<=start)end+=1440;
+    const anim=start!==null&&end!==null?end-start:null,durA=R[i].from,durR=i<N-1?R[i+1].from:R[i].back;
+    const aller=durA>0?r15(durA/P.speed*60):0,retourM=durR>0?r15(durR/P.speed*60):0;
+    const arrivee=start!==null?start-mont:null,qLieu=end!==null?end+demont:null;
+    const depart=arrivee!==null&&aller>0?arrivee-aller:null,retour=qLieu!==null&&retourM>0?qLieu+retourM:null;
+    const roadWork=aller+mont+(anim||0)+demont+retourM,hasData=aller>0||retourM>0||anim!==null;
+    const nuitVeille=i===0&&depart!==null&&depart<P.nuitDepartAvant*60;
+    const nuitSoir=(retour!==null&&retour>(24+P.nuitRetourApres)*60)||(hasData&&roadWork>P.nuitTravailMax*60);
+    const prev=i>0?st[i-1]:null,sameDay=!!(prev&&m.date&&dates[i-1].date&&m.date===dates[i-1].date);
+    const nuitInter=!!prev&&!prev.nuitSoir&&!sameDay;
+    const animSouper=anim!==null&&anim>P.souperApres*60,dejeuner=nuitVeille||nuitInter,diner=anim!==null&&anim>P.dinerApres*60,souper=animSouper||nuitSoir||nuitInter;
+    const extra=anim!==null&&anim>P.inclusH*60?Math.ceil((anim-P.inclusH*60)/15)*0.25:0;
+    st.push({p,mont,demont,start,end,anim,aller,retourM,arrivee,qLieu,depart,retour,roadWork,nuitVeille,nuitSoir,nuitInter,dejeuner,diner,animSouper,souper,extra});
+  });
+  const totalNights=st.reduce((s,x)=>s+(x.nuitVeille?1:0)+(x.nuitSoir?1:0)+(x.nuitInter?1:0),0);
+  const totalMeals=st.reduce((s,x)=>s+(x.dejeuner?1:0)+((x.nuitSoir||x.nuitInter)&&!x.animSouper?1:0),0);
+  const shared=N>1&&mode==='divise';
+  return dates.map((m,i)=>{
+    const x=st[i],p=x.p,lines=[];
+    const A=(key,desc,qty,rate,unit)=>{if(qty>0)lines.push({desc,qty:r2(qty),unit:unit||'',rate,discType:'%',discVal:'',taxable:true,auto:key});};
+    p.items.forEach(k=>A('pkg-'+k,AS_ITEMS[k].desc,1,P[AS_ITEMS[k].price]));
+    if(m.indoor&&p.arcade)A('indoor',"Surplus pour Arcade Geante à l'intérieur",1,P.indoorSurplus);
+    A('extra',"Heure(s) d'animation",x.extra,P.hourExtra,'heure');
+    if(N===1)A('depl',arc[0]?'frais de déplacement (avec remorque)':'Frais de déplacement',R[0].T,arc[0]?rA:rN,'kms');
+    else if(shared)A('depl',`Frais de déplacement (partagés entre ${N} dates)`,R[N-1].T/N,arc.some(Boolean)?rA:rN,'kms');
+    else if(i===0)A('depl','Frais de déplacement'+(arc[0]?' (avec remorque)':''),R[0].T,arc[0]?rA:rN,'kms');
+    else{const rateK=arc.slice(0,i+1).some(Boolean)?rA:rN,rateP=arc.slice(0,i).some(Boolean)?rA:rN;
+      A('depl','Frais de déplacement (détour, le trajet principal est payé par la 1re date)',R[i].detour,rateK,'kms');
+      if(rateK>rateP)A('deplSupp','Frais de déplacement (supplément de tarif arcade sur le trajet précédent)',R[i-1].T,r2(rateK-rateP),'kms');}
+    const price=m.meals?0:P.repas,nights=shared?totalNights/N:(x.nuitVeille?1:0)+(x.nuitInter?1:0)+(x.nuitSoir?1:0);
+    A('nuits',shared?`Hébergement (nuités partagées entre ${N} dates)`:'Nuitée',nights,P.nuit,'nuit');
+    const meals=shared?(totalMeals/N)+(x.diner?1:0)+(x.animSouper?1:0):(x.dejeuner?1:0)+(x.diner?1:0)+(x.souper?1:0);
+    A('repas',m.meals?'Repas/breuvage (fournis)':'Repas/breuvage',meals,price);
+    const sub=r2(lines.reduce((s,l)=>s+r2(l.qty*l.rate),0)),tot=r2(sub+r2(sub*(+S().tpsRate)/100)+r2(sub*(+S().tvqRate)/100));
+    const sched=[];
+    if(x.arrivee!==null){if(x.depart!==null)sched.push([x.depart,'Départ'+(i===0?' maison':' (de la date précédente)')]);sched.push([x.arrivee,'Arrivée au lieu'],[x.arrivee,`Montage (${tdur(x.mont)})`],[x.start,'Début activité'],[x.end,"Fin de l'activité"],[x.end,`Démontage (${tdur(x.demont)})`],[x.qLieu,'Quitter le lieu']);
+      if(x.retour!==null)sched.push([x.retour,i<N-1?'Arrivée à la date suivante / hébergement':'Retour maison']);}
+    const warn=[];
+    if(x.start===null||x.end===null)warn.push("Entre l'heure de début et de fin de l'activité.");
+    if(R[i].from<=0)warn.push('Entre les km (ou calcule-les avec Google).');
+    if(x.arrivee!==null&&x.arrivee<P.montageAvant*60)warn.push(`Montage très tôt : arrivée à ${tlabel(x.arrivee)}.`);
+    if(x.nuitVeille)warn.push(`Nuitée la veille (départ à ${tlabel(x.depart)}).`);
+    if(x.nuitInter)warn.push('Nuitée entre les deux dates (payée par cette date).');
+    if(x.nuitSoir)warn.push('Nuitée le soir (retour tard ou journée trop longue).');
+    if(shared&&totalNights>0)warn.push(`Hébergement et repas liés aux nuités partagés entre les ${N} dates (${r2(totalNights)} nuitée(s) au total).`);
+    return{i,lines,sub,tot,sched,warn,R:R[i],pkg:p,st:x,totalKm:R[N-1].T};
+  });
+}
+const tdNewDate=pre=>Object.assign({qid:'',clientId:'',billName:'',venueName:'',street:'',city:'',postal:'',date:'',start:'',end:'',pkg:'mario',indoor:false,meals:false,kmFrom:'',kmBack:'',detour:'',lat:null,lng:null},pre||{});
+const tdNew=()=>({id:'',name:'',mode:'divise',dates:[tdNewDate(),tdNewDate()],removed:[],touched:false});
+function tdFromTour(t){return{id:t.id,name:t.name,mode:t.mode,dates:t.quoteIds.map(id=>qById(id)).filter(Boolean).map(q=>tdNewDate(Object.assign({qid:q.id},clone(q.tin||{})))),removed:[],touched:false};}
+function tdFillClient(d,c){d.clientId=c?c.id:'';if(!c)return;d.billName=c.name;const l=c.locations[0];if(l&&!d.street&&!d.city){d.venueName=l.label&&l.label!==c.name?l.label:'';d.street=l.street||'';d.city=l.city||'';d.postal=l.postal||'';d.lat=l.lat==null?null:l.lat;d.lng=l.lng==null?null:l.lng;}}
+function vTour(){
+  if(!TD&&clientId&&clientId!=='x'){const t=DB.tours.find(x=>x.id===clientId);if(t)TD=tdFromTour(t);}
+  if(!TD){setTimeout(()=>go('quotes'),0);return '';}
+  const T=TD,tour=T.id&&DB.tours.find(x=>x.id===T.id),stale=tour?tour.quoteIds.map(id=>qById(id)).filter(q=>q&&q.tourStale):[];
+  const opt=(v,l,cur)=>`<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(l)}</option>`;
+  return `<p><a class="lnk" data-act="tdcancel">← Retour</a></p>
+  <div class="bar" style="justify-content:space-between"><h2 style="margin:0">${T.id?'Tournée':'Nouvelle tournée'} ${esc(T.name)}</h2>
+   <div><button data-act="tdkm">📍 Calculer les km (Google)</button> <button data-act="tdgeo">Placer sur la carte</button> <button class="pri" data-act="tdsave">${T.id?'Recalculer et mettre à jour les soumissions':'Générer les soumissions'}</button></div></div>
+  ${stale.length?`<div class="warnbar" style="background:#ffe9d6;border-color:#f0b27a">⚠ <b>Cette tournée est à recalculer.</b> ${esc(stale[0].tourStale.reason)} (par ${esc(stale[0].tourStale.by)}, ${fd(stale[0].tourStale.at.slice(0,10))}). Vérifie les dates ci-dessous puis clique « Recalculer et mettre à jour les soumissions ».</div>`:''}
+  <div class="card"><h3>Paramètres</h3><div class="two"><div><label>Nom de la tournée</label><input data-td="name" value="${esc(T.name)}" placeholder="Ex. Centres d'achats mars 2027"></div>
+   <div><label>Partage des frais</label><select data-td="mode">${opt('divise','Frais partagés (divisés également entre les dates)',T.mode)}${opt('diff','Le 1er contrat paie le trajet, les suivants paient le détour (rabais de km)',T.mode)}</select></div></div>
+   <p class="hint" style="margin:6px 0 0">Trajet : maison → date 1 → date 2 → … → maison. « Partagés » : déplacement, nuitées et repas liés aux nuités divisés également. « Le 1er paie » : chaque date suivante ne paie que son détour (rabais).</p></div>
+  ${T.dates.map((d,i)=>{const c=d.clientId&&client(d.clientId);return `<div class="card" style="margin-top:14px"><div class="bar" style="justify-content:space-between;margin:0 0 6px"><h3 style="margin:0">Date ${i+1}</h3>
+    <div><button class="ghost" data-act="tdup" data-id="${i}" title="Monter">↑</button><button class="ghost" data-act="tddown" data-id="${i}" title="Descendre">↓</button><button class="ghost" data-act="tddel" data-id="${i}" title="Retirer">✕</button></div></div>
+    <div class="two"><div><label>Client (facturé à)</label><select data-td="${i}:clientId"><option value="">➕ Nouveau client</option>${clientOptions(d.clientId)}</select></div>
+     <div><label>Nom du client</label><input data-td="${i}:billName" value="${esc(d.billName)}"></div></div>
+    ${c&&c.locations.length>1?`<label>Lieu (adresses du client)</label><select data-td="${i}:loc"><option value="">Choisir…</option>${c.locations.map((l,j)=>`<option value="${j}">${esc((l.label||c.name)+' — '+(l.city||''))}</option>`).join('')}</select>`:''}
+    <div class="two"><div><label>Nom du lieu (ex. centre d'achats)</label><input data-td="${i}:venueName" value="${esc(d.venueName)}"></div><div><label>Adresse du lieu</label><input data-td="${i}:street" value="${esc(d.street)}"></div></div>
+    <div class="ed3"><div><label>Ville</label><input data-td="${i}:city" value="${esc(d.city)}"></div><div><label>Code postal</label><input data-td="${i}:postal" value="${esc(d.postal)}"></div><div><label>Date</label><input type="date" data-td="${i}:date" value="${esc(d.date)}"></div></div>
+    <div class="ed3"><div><label>Début de l'activité</label><input type="time" data-td="${i}:start" value="${esc(d.start)}"></div><div><label>Fin de l'activité</label><input type="time" data-td="${i}:end" value="${esc(d.end)}"></div>
+     <div><label>Forfait</label><select data-td="${i}:pkg">${AS_PKGS.map(p=>opt(p.id,p.name,d.pkg)).join('')}</select></div></div>
+    <div class="ed3"><div><label>${i===0?'Km maison → ce lieu':'Km depuis la date précédente'}</label><input type="number" step="any" data-td="${i}:kmFrom" value="${esc(d.kmFrom)}"></div>
+     <div><label>Km ce lieu → maison</label><input type="number" step="any" data-td="${i}:kmBack" value="${esc(d.kmBack)}" placeholder="${i===0?'= aller':'auto'}"></div>
+     ${i>0?`<div><label>Détour (km, vide = auto)</label><input type="number" step="any" data-td="${i}:detour" value="${esc(d.detour)}"></div>`:'<div></div>'}</div>
+    <div style="display:flex;gap:18px;margin-top:6px"><label style="text-transform:none;font-size:13px;display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-td="${i}:indoor" ${d.indoor?'checked':''}> Intérieur</label>
+     <label style="text-transform:none;font-size:13px;display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-td="${i}:meals" ${d.meals?'checked':''}> Repas fournis</label>
+     ${d.lat!=null?'<span class="d" style="font-size:12.5px;color:var(--ok)">📍 placé sur la carte</span>':''}</div></div>`;}).join('')}
+  <p style="margin-top:12px"><button data-act="tdadd">+ Ajouter une date</button> <span id="td-km" class="d" style="font-size:12.5px"></span></p>
+  <div class="card"><h3>Carte de la tournée (dans l'ordre)</h3><div id="tdmap" style="height:340px;border-radius:8px"></div><p class="hint" id="td-geo" style="margin:6px 0 0"></p></div>
+  <div id="td-out" style="margin-top:14px">${tdOutHTML()}</div>
+  ${T.id&&tour?`<div class="card" style="margin-top:14px"><h3>Soumissions liées</h3>${tour.quoteIds.map(id=>qById(id)).filter(Boolean).map(q=>`<div class="row"><div class="main"><div class="t"><a class="lnk" data-act="editq" data-id="${q.id}">${esc(q.title)}</a></div><div class="d">${tag(q.status,STATUS[q.status])} ${q.estimateNo||''} · ${money(q.total)} avec taxes${q.tourStale?' · <span class="late">à recalculer</span>':''}</div></div></div>`).join('')}</div>`:''}`;
+}
+function tdOutHTML(){
+  const T=TD,res=tourCompute(T.dates,T.mode);
+  return `<div class="card"><h3>Calcul de la tournée <span class="d" style="font-weight:400">· trajet total ${r2(res[0]?res[0].totalKm:0)} km</span></h3>`+res.map((r,i)=>{const d=T.dates[i];
+    return `<div style="margin:10px 0;padding:10px;background:#fafbfc;border:1px solid var(--line);border-radius:8px"><div class="bar" style="justify-content:space-between;margin:0"><b>Date ${i+1} — ${esc(d.billName||'(client)')}${d.date?' · '+fd(d.date):''}</b><span><b>${money(r.sub)}</b> <span class="d" style="color:var(--mut)">avant taxes · ${money(r.tot)} avec taxes</span></span></div>
+     ${r.lines.map(l=>`<div class="d" style="font-size:13px;display:flex;justify-content:space-between"><span>${esc(l.desc)} — ${asNum(l.qty)}${l.unit?' '+esc(l.unit):''} × ${money(l.rate)}</span><span>${money(l.qty*l.rate)}</span></div>`).join('')}
+     ${r.sched.length?`<div class="d" style="font-size:12.5px;margin-top:6px;color:var(--mut)">${r.sched.map(([m,l])=>`${tlabel(m)} · ${esc(l)}`).join(' &nbsp;|&nbsp; ')}</div>`:''}
+     ${r.warn.map(w=>`<div class="d" style="font-size:12.5px;color:var(--warn)">⚠ ${esc(w)}</div>`).join('')}</div>`;}).join('')
+    +`<p class="hint" style="margin:6px 0 0">Total des ${res.length} dates : <b>${money(res.reduce((s,r)=>s+r.sub,0))}</b> avant taxes.</p></div>`;
+}
+function tdRefresh(){const e=document.getElementById('td-out');if(e&&TD)e.innerHTML=tdOutHTML();}
+function tdInput(t){
+  const k=t.dataset.td;TD.touched=true;
+  if(k==='name'||k==='mode'){TD[k]=t.value;}
+  else{const [i,f]=k.split(':'),d=TD.dates[+i];d[f]=t.type==='checkbox'?t.checked:t.value;if(['street','city','postal'].includes(f)){d.lat=null;d.lng=null;}}
+  tdRefresh();
+}
+function tdChange(t){
+  const [i,f]=t.dataset.td.split(':'),d=TD.dates[+i];TD.touched=true;
+  if(f==='clientId'){const c=t.value&&client(t.value);d.clientId=t.value;if(c){d.billName=c.name;d.street='';d.city='';d.postal='';d.venueName='';d.lat=null;d.lng=null;tdFillClient(d,c);}render();}
+  else if(f==='loc'){const c=client(d.clientId),l=c&&c.locations[+t.value];if(l){Object.assign(d,{venueName:l.label&&l.label!==c.name?l.label:'',street:l.street||'',city:l.city||'',postal:l.postal||'',lat:l.lat==null?null:l.lat,lng:l.lng==null?null:l.lng});}render();}
+}
+const tdAddr=d=>[d.street,d.city,'QC',d.postal,'Canada'].filter(Boolean).join(', ');
+async function tdKm(){
+  const say=(t,bad)=>{const e=document.getElementById('td-km');if(e){e.textContent=t;e.style.color=bad?'var(--bad)':'var(--ok)';}};
+  const home=PR_().homeAddress;if(!home)return say('Ajoute ton adresse de départ dans Réglages → Tarifs et règles.',true);
+  const miss=TD.dates.findIndex(d=>!(d.street||d.city));if(miss>=0)return say(`Il manque l'adresse de la date ${miss+1}.`,true);
+  say('calcul des trajets…');
+  try{const stops=TD.dates.map(tdAddr),jobs=[['aller',home,stops[0]],['back0',stops[0],home]];
+    stops.slice(1).forEach((a,i)=>jobs.push([`from${i+1}`,stops[i],a],[`back${i+1}`,a,home]));
+    const res=await Promise.all(jobs.map(([k,o,dst])=>routeKm(o,dst).then(r=>[k,r]))),Rr=Object.fromEntries(res);
+    TD.dates[0].kmFrom=String(Math.round(Rr.aller.km));TD.dates[0].kmBack=String(Math.round(Rr.back0.km));
+    TD.dates.slice(1).forEach((d,i)=>{d.kmFrom=String(Math.round(Rr['from'+(i+1)].km));d.kmBack=String(Math.round(Rr['back'+(i+1)].km));d.detour='';});
+    const ferry=res.some(([,r])=>r.ferry);TD.touched=true;render();say(`Km calculés pour ${TD.dates.length} date(s) (sans traversier)${ferry?' ⚠ un traversier semble nécessaire sur au moins un trajet':''}.`,ferry);
+    tdGeocode();
+  }catch(e){say('Erreur Google : '+e.message,true);}
+}
+async function tdGeocode(){
+  const say=t=>{const e=document.getElementById('td-geo');if(e)e.textContent=t;};
+  const todo=TD.dates.filter(d=>d.lat==null&&(d.street||d.city));let n=0;
+  for(const d of todo){say(`Placement ${++n}/${todo.length}…`);
+    try{let r=await nom(tdAddr(d));if(!r&&d.city)r=await nom(`${d.city}, QC, Canada`);if(r){d.lat=+r.lat;d.lng=+r.lon;}}catch(e){say('Service de cartes indisponible.');break;}
+    await new Promise(r=>setTimeout(r,1150));}
+  say(todo.length?'Points placés.':'Tous les points sont placés.');if(view==='tour'&&TD){TD.touched=true;drawStopsMap('tdmap',tdStops());}
+}
+const tdStops=()=>TD.dates.map((d,i)=>({lat:d.lat,lng:d.lng,label:`${i+1}. ${d.billName||'(client)'}`,sub:[d.venueName,d.city,d.date?fd(d.date):''].filter(Boolean).join(' · ')}));
+function drawStopsMap(elId,stops){
+  const el=document.getElementById(elId);if(!el)return;
+  if(!window.L){el.innerHTML='<p class="sub" style="padding:20px">La carte n\'a pas pu se charger.</p>';return;}
+  if(MAP){try{MAP.remove();}catch(e){}MAP=null;}
+  const h=S().home||{lat:46.09,lng:-71.3},pts=[],line=[[h.lat,h.lng]];
+  MAP=L.map(el).setView([h.lat,h.lng],7);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© les contributeurs d\'<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(MAP);
+  L.circleMarker([h.lat,h.lng],{radius:8,color:'#E30613',fillColor:'#E30613',fillOpacity:.9}).addTo(MAP).bindTooltip(h.label||'Départ');
+  stops.forEach((s,i)=>{if(s.lat==null)return;const ic=L.divIcon({className:'',html:`<div style="background:#111;color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;line-height:22px;text-align:center;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.5)">${i+1}</div>`,iconSize:[26,26],iconAnchor:[13,13]});
+    L.marker([s.lat,s.lng],{icon:ic}).addTo(MAP).bindPopup(`<b>${esc(s.label)}</b><br>${esc(s.sub||'')}`);line.push([s.lat,s.lng]);pts.push([s.lat,s.lng]);});
+  line.push([h.lat,h.lng]);if(pts.length){L.polyline(line,{color:'#E30613',weight:3,dashArray:'6 6',opacity:.8}).addTo(MAP);MAP.fitBounds(line,{padding:[30,30],maxZoom:10});}
+}
+function drawTourMapFor(tid,elId){
+  const t=DB.tours.find(x=>x.id===tid);if(!t)return;
+  const stops=t.quoteIds.map(id=>qById(id)).filter(Boolean).map((q,i)=>{const d=q.tin||{};return{lat:d.lat==null?null:d.lat,lng:d.lng==null?null:d.lng,label:`${i+1}. ${d.billName||q.title}`,sub:[d.venueName,d.city,d.date?fd(d.date):''].filter(Boolean).join(' · ')};});
+  drawStopsMap(elId,stops);
+}
+function tourBannerHTML(d){
+  if(!d.tourId)return '';const t=DB.tours.find(x=>x.id===d.tourId);if(!t)return '';
+  const members=t.quoteIds.map(id=>qById(id)).filter(Boolean),me=d.linkQuote&&qById(d.linkQuote),idx=members.findIndex(q=>q.id===d.linkQuote);
+  const stale=me&&me.tourStale;
+  return `<div class="card" style="margin-top:14px;${stale?'border-color:#f0b27a;background:#fffaf5':''}"><h3>Tournée « ${esc(t.name)} » — date ${idx+1} sur ${members.length}</h3>
+   ${stale?`<p class="late" style="margin:4px 0">⚠ ${esc(stale.reason)} (par ${esc(stale.by)}, ${fd(stale.at.slice(0,10))}). Les frais partagés des autres dates sont peut-être à recalculer.</p>`:''}
+   <p class="hint" style="margin:4px 0">Mode : ${t.mode==='divise'?'frais partagés':'le 1er contrat paie le trajet, les suivants paient le détour'}. Si tu modifies cette soumission, les autres dates de la tournée sont marquées « à recalculer ».</p>
+   <div style="font-size:13px;margin:6px 0">${members.map((q,i)=>`${i+1}. <a class="lnk" data-act="editq" data-id="${q.id}">${esc((q.tin&&q.tin.billName)||q.title)}</a> ${q.tin&&q.tin.date?fd(q.tin.date):''} ${tag(q.status,STATUS[q.status])}`).join('<br>')}</div>
+   <div id="qmap" style="height:260px;border-radius:8px;margin:8px 0"></div>
+   <button class="pri" data-act="opentour" data-id="${t.id}">Ouvrir la tournée${stale?' et recalculer':''}</button></div>`;
+}
+const tourStaleList=()=>{const by={};DB.quotes.filter(q=>q.tourId&&q.tourStale&&!['refusee','sans_suite'].includes(q.status)).forEach(q=>{(by[q.tourId]=by[q.tourId]||[]).push(q);});return Object.entries(by).map(([id,qs])=>({tour:DB.tours.find(t=>t.id===id),qs})).filter(x=>x.tour);};
+function tourTouch(q,reason){if(!q.tourId)return;DB.quotes.forEach(o=>{if(o.tourId===q.tourId&&o.id!==q.id&&!['refusee','sans_suite'].includes(o.status))o.tourStale={by:USER||'inconnu',at:new Date().toISOString(),reason,from:q.id};});}
+function assignEstNo(q){if(q.estimateNo)return;let n=+S().nextEstimateNo||1;while(DB.quotes.some(x=>x.estimateNo==='EST'+n))n++;q.estimateNo='EST'+n;S().nextEstimateNo=n+1;}
+function tdSave(){
+  const T=TD;
+  for(const [i,d] of T.dates.entries()){if(!d.billName.trim())return alert(`Date ${i+1}: choisis ou entre un client.`);if(!d.date)return alert(`Date ${i+1}: la date est requise.`);if(!d.pkg)return alert(`Date ${i+1}: choisis un forfait.`);}
+  if(!T.name.trim())T.name=T.dates.map(d=>d.city||d.billName).filter(Boolean).join(' → ').slice(0,60)||'Tournée';
+  CUR_ACT='tdsave';const N=T.dates.length,res=tourCompute(T.dates,T.mode);
+  let tour=T.id?DB.tours.find(x=>x.id===T.id):null;
+  if(!tour){tour={id:uid('t'),name:T.name,mode:T.mode,quoteIds:[],created:today()};DB.tours.push(tour);}
+  tour.name=T.name;tour.mode=T.mode;const ids=[];
+  T.dates.forEach((d,i)=>{
+    let c=d.clientId&&client(d.clientId);
+    if(!c){c={id:uid('c'),name:d.billName.trim(),category:'manettes',contacts:[],aliases:[],locations:[],notes:'',noRecontact:false,snoozeUntil:''};DB.clients.push(c);d.clientId=c.id;}
+    const vtext=[d.street,d.city,'QC',d.postal].filter(Boolean).join(', ')+', Canada';
+    if((d.street||d.city)&&!c.locations.some(l=>l.text===vtext)){c.locations.push({label:d.venueName||d.billName.trim(),street:d.street,city:d.city,province:'QC',postal:d.postal,text:vtext,lat:d.lat,lng:d.lng});}
+    let q=d.qid?qById(d.qid):null;
+    if(!q){q={id:uid('q'),clientId:c.id,title:'',status:'a_envoyer',eventDate:'',eventEnd:'',activities:'',amount:null,sentDate:'',followUpDate:'',followUps:0,invoiceNo:'',source:'Tournée',created:today(),notes:'',docNotes:''};DB.quotes.push(q);}
+    d.qid=q.id;ids.push(q.id);
+    const r=res[i],manual=(q.lines||[]).filter(l=>!l.auto).map(l=>({desc:l.desc,qty:l.qty,unit:l.unit||'',rate:l.rate,discType:l.discType||'%',discVal:l.discVal!=null?l.discVal:'',taxable:l.taxable!==false}));
+    const draft={lines:[...r.lines.map(l=>Object.assign({},l)),...manual],discType:q.discType||'%',discVal:q.discVal||'',applyTax:!((q.tps||0)===0&&(q.tvq||0)===0&&q.lines&&q.lines.length),payments:[]};
+    const k=edCalc(draft);
+    const ev=Object.assign({},q.event||{},{same:false,venueName:d.venueName,street:d.street,city:d.city,postal:d.postal,date:d.date,start:d.start,end:d.end,setup:r.st.arrivee!==null&&r.st.arrivee>=0&&r.st.arrivee<1440?tinput(r.st.arrivee):'',dateEnd:(q.event&&q.event.dateEnd)||''});
+    const bl=c.locations[0]||{};
+    Object.assign(q,{clientId:c.id,billedAs:d.billName.trim(),billTo:q.billTo||{name:d.billName.trim(),street:bl.street||d.street,city:bl.city||d.city,province:'QC',postal:bl.postal||d.postal},
+      lines:draft.lines.map((l,j)=>({desc:l.desc,qty:+l.qty||0,unit:l.unit||'',rate:+l.rate||0,discType:l.discType,discVal:+l.discVal||0,discount:k.lines[j].discount,amount:k.lines[j].amount,taxable:l.taxable!==false,auto:l.auto})),
+      subtotal:k.subtotal,discount:k.discount,tps:k.tps,tvq:k.tvq,total:k.total,amount:k.taxable,eventDate:d.date,event:ev,tin:clone(d),tourId:tour.id,tourIdx:i,tourStale:null,
+      activities:draft.lines.map(l=>l.desc).join(', ').slice(0,200),validUntil:q.validUntil||addDays(today(),validDays())});
+    assignEstNo(q);
+    q.title=`Tournée ${T.name} — date ${i+1}/${N} — ${d.billName.trim()}`;
+  });
+  (T.removed||[]).forEach(id=>{const q=qById(id);if(q&&q.tourId===tour.id){q.tourId='';q.tin=undefined;q.tourStale=null;q.notes=(q.notes?q.notes+'\n':'')+`(Retirée de la tournée « ${T.name} » le ${fd(today())})`;}});
+  tour.quoteIds=ids;tour.created=tour.created||today();
+  TD=null;save('Tournée '+(T.id?'recalculée':'créée')+': '+tour.name);toast(`Tournée « ${tour.name} » enregistrée: ${N} soumission(s) liée(s)`);go('tour',tour.id);
+}
+
 function vEdit(){
   if(!ED){setTimeout(()=>go('invoices'),0);return '';}
   const d=ED,k=edCalc(d),isInv=d.kind==='invoice',c=d.clientId&&client(d.clientId),dueShown=d.dueDate||addDays(d.date,+d.termsDays);
@@ -899,11 +1140,12 @@ function vEdit(){
    <div class="two">${field('email','Courriel','', 'email')}${field('phone','Téléphone','')}</div>
    <div class="ed3">${field('street','Adresse','123 rue Principale')}${field('city','Ville','')}${field('postal','Code postal','')}</div>
    <label style="text-transform:none;font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" data-ed="saveToClient" ${d.saveToClient?'checked':''}> ${c?'Mettre à jour la fiche client avec ces coordonnées':'Créer la fiche client avec ces coordonnées'}</label></div>
+  ${tourBannerHTML(d)}
   ${suivi}
   <div class="card" style="margin-top:14px"><h3>Dates</h3><div class="ed3">
    ${field('date',isInv?'Date de la facture':'Date de la soumission','', 'date')}
    ${isInv?`<div><label>Conditions</label><select data-ed="termsDays">${[0,15,30,45,60].map(n=>`<option value="${n}" ${+d.termsDays===n?'selected':''}>${n?n+' jours':'Payable à la réception'}</option>`).join('')}</select></div>
-   <div><label>Échéance</label><input type="date" id="ed-due" data-ed="dueDate" value="${dueShown}"></div>`:''}
+   <div><label>Échéance</label><input type="date" id="ed-due" data-ed="dueDate" value="${dueShown}"></div>`:`<div><label>Valide jusqu'au</label><input type="date" id="ed-valid" data-ed="validUntil" value="${d.validUntil||addDays(d.date,validDays())}"></div>`}
    </div></div>
   <div class="card" style="margin-top:14px"><h3>Détail de l'animation</h3>
    <p class="hint">Où et quand l'animation a lieu (peut différer de l'adresse de facturation). S'imprime dans sa propre section sur le document.</p>
@@ -929,6 +1171,14 @@ function vEdit(){
    <div class="bar" style="margin:10px 0 0"><button data-act="edaddline">+ Ligne libre</button>
     <select data-edcat="1"><option value="">+ Ajouter depuis le catalogue…</option>${catalogSorted().map((e,i)=>`<option value="${i}">${esc(e.desc)} — ${money(e.rate)}${e.unit?' / '+esc(e.unit):''}</option>`).join('')}</select></div>
    <label style="margin-top:14px">Rabais sur le total</label><div class="dsc" style="display:flex;gap:6px;max-width:260px"><input data-ed="discVal" type="number" step="any" min="0" value="${esc(d.discVal)}" placeholder="0"><select data-ed="discType" style="width:70px"><option value="%" ${d.discType==='%'?'selected':''}>%</option><option value="$" ${d.discType!=='%'?'selected':''}>$</option></select></div></div>
+  ${isInv?'':`<div class="card" style="margin-top:14px"><h3>Extras possibles (optionnels, non inclus dans le total)</h3>
+   <p class="hint">Imprimés sur la soumission pour que le client puisse les ajouter : mini-arcade, heures supplémentaires, autre animation…</p>
+   ${d.extras.map((x,i)=>`<div class="ln"><input data-ex="${i}:desc" list="edcat" value="${esc(x.desc)}" placeholder="Description">
+     <input data-ex="${i}:qty" type="number" step="any" value="${esc(x.qty)}" placeholder="Qté"><input data-ex="${i}:unit" list="edunits" value="${esc(x.unit)}" placeholder="unité"><input data-ex="${i}:rate" type="number" step="any" value="${esc(x.rate)}" placeholder="Tarif">
+     <div class="amt" id="ex-amt-${i}">${money((+x.qty||0)*(+x.rate||0))}</div><div></div>
+     <div style="display:flex;gap:6px;grid-column:1/-1"><button data-act="exadd" data-id="${i}">→ Ajouter aux items</button><button class="ghost" data-act="exdel" data-id="${i}">✕ Retirer</button></div></div>`).join('')||'<div class="empty">Aucun extra.</div>'}
+   <div class="bar" style="margin:10px 0 0"><button data-act="exfree">+ Extra libre</button><button data-act="exsuggest">✨ Suggérer des extras</button>
+    <select data-excat="1"><option value="">+ Extra depuis le catalogue…</option>${catalogSorted().map((e,i)=>`<option value="${i}">${esc(e.desc)} — ${money(e.rate)}</option>`).join('')}</select></div></div>`}
   <div class="card" style="margin-top:14px"><h3>Notes générales (imprimées en bas du document)</h3>
    <textarea data-ed="notes" rows="5" placeholder="Ex. En cas d'annulation à moins de 2 semaines, des frais de 50 % seront chargés.">${esc(d.notes)}</textarea>
    ${isInv?`<label style="margin-top:12px">Modes de paiement à imprimer</label><div style="display:flex;gap:16px;flex-wrap:wrap">${PAYK.map(([k,l])=>`<label style="text-transform:none;font-size:13px;display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-pay-show="${k}" ${(d.payShow||{})[k]!==false?'checked':''}> ${l}</label>`).join('')}</div>`:''}</div>
@@ -951,20 +1201,23 @@ function vEdit(){
     <p style="margin:${isInv?12:0}px 0 0">${!d.isNew&&isInv?`<button class="ghost" data-act="edvoid" style="color:var(--bad)">Annuler la facture</button>`:''}${!d.isNew&&!isInv?`<button class="pri" data-act="edtoinv">Convertir en facture</button> <button class="ghost" data-act="edelquote" style="color:var(--bad)">Supprimer</button>`:''}</p></div></div></div>`;
 }
 function edRefresh(){
+  if(ED&&ED.kind==='estimate'&&!ED.validManual){const ev=document.getElementById('ed-valid');if(ev)ev.value=addDays(ED.date,validDays());}
   const k=edCalc(ED),set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
   k.lines.forEach((l,i)=>set('ed-amt-'+i,money(l.amount)));set('ed-sub',money(k.subtotal));set('ed-disc','-'+money(k.discount));set('ed-tps',money(k.tps));set('ed-tvq',money(k.tvq));set('ed-total',money(k.total));set('ed-paid',money(k.paid));set('ed-bal',money(k.balance));
   if(!ED.dueDate){const e=document.getElementById('ed-due');if(e)e.value=addDays(ED.date,+ED.termsDays);}
 }
 function edInput(t){
+  if(t.dataset.ex){ED.touched=true;const [i,f]=t.dataset.ex.split(':');ED.extras[+i][f]=t.value;const e=document.getElementById('ex-amt-'+i);if(e)e.textContent=money((+ED.extras[+i].qty||0)*(+ED.extras[+i].rate||0));return;}
   if(t.dataset.as){ED.touched=true;ED.as[t.dataset.as]=t.type==='checkbox'?t.checked:t.value;asRefresh();return;}
   if(t.dataset.asPkg){ED.touched=true;const st=new Set(ED.as.pkgs);if(t.checked)st.add(t.dataset.asPkg);else st.delete(t.dataset.asPkg);ED.as.pkgs=[...st];asRefresh();return;}
   ED.touched=true;
-  if(t.dataset.ln){const [i,f]=t.dataset.ln.split(':');ED.lines[+i][f]=t.type==='checkbox'?t.checked:t.value;}
+  if(t.dataset.ln){const [i,f]=t.dataset.ln.split(':');ED.lines[+i][f]=t.type==='checkbox'?t.checked:t.value;delete ED.lines[+i].auto;}
   else if(t.dataset.payShow){ED.payShow=Object.assign({},ED.payShow,{[t.dataset.payShow]:t.checked});}
-  else{const f=t.dataset.ed,v=t.type==='checkbox'?t.checked:t.value;ED[f]=v;if(f==='termsDays'||f==='date')ED.dueDate=f==='date'&&ED.dueDate&&t.value?ED.dueDate:'';if(['eventDate','evStart','evEnd'].includes(f))asRefresh();}
+  else{const f=t.dataset.ed,v=t.type==='checkbox'?t.checked:t.value;ED[f]=v;if(f==='validUntil')ED.validManual=true;if(f==='date'&&!ED.validManual)ED.validUntil='';if(f==='termsDays'||f==='date')ED.dueDate=f==='date'&&ED.dueDate&&t.value?ED.dueDate:'';if(['eventDate','evStart','evEnd'].includes(f))asRefresh();}
   edRefresh();
 }
 function edChange(t){
+  if(t.dataset.excat!==undefined){const e=catalogSorted()[+t.value];if(e){ED.extras.push({desc:e.desc,qty:1,unit:e.unit||'',rate:e.rate});ED.touched=true;render();}return;}
   if(t.dataset.edcat!==undefined){const e=catalogSorted()[+t.value];if(e){ED.lines.push({desc:e.desc,qty:1,unit:e.unit||'',rate:e.rate,discType:'%',discVal:'',taxable:true});ED.touched=true;render();}return;}
   if(t.dataset.ln&&t.dataset.ln.endsWith(':desc')){const i=+t.dataset.ln.split(':')[0],l=ED.lines[i],e=(S().catalog||[]).find(x=>x.desc.toLowerCase()===t.value.trim().toLowerCase());
     if(e&&!(+l.rate)){l.rate=e.rate;l.unit=l.unit||e.unit||'';if(!(+l.qty))l.qty=1;
@@ -1017,7 +1270,7 @@ function edSave(){
   if(d.lines.length&&!q.estimateNo){let n=+S().nextEstimateNo||1;while(DB.quotes.some(x=>x.estimateNo==='EST'+n))n++;q.estimateNo='EST'+n;S().nextEstimateNo=n+1;}
   q.title=(d.qTitle||'').trim()||(q.estimateNo?`Soumission ${q.estimateNo} — ${d.billName.trim()}`:`Demande — ${d.billName.trim()}`);
   if(d.lines.length){q.amount=k.taxable;q.total=k.total;q.activities=d.lines.map(l=>l.desc).join(', ').slice(0,200);}else{q.lines=[];}
-  if(d.eventDate)q.eventDate=d.eventDate;q.event=e.ev;q.created=q.created||d.date;
+  if(d.eventDate)q.eventDate=d.eventDate;q.event=e.ev;q.created=q.created||d.date;q.validUntil=d.validUntil||addDays(d.date,validDays());if(q.tourId)tourTouch(q,'modification de « '+q.title+' »');
   if(status==='envoyee'){if(!q.sentDate)q.sentDate=d.date;q.followUpDate=d.qFollow||q.followUpDate||addDays(today(),+S().followUpDays);}
   else if(OPEN.includes(status))q.followUpDate=d.qFollow||'';
   else q.followUpDate='';
@@ -1094,7 +1347,7 @@ const A={
     save();render();toast(q.followUps>=S().maxFollowUps?`Relance ${q.followUps} faite. Prochain rappel ${fd(q.followUpDate)} — pense à classer « sans suite » si toujours rien.`:`Relance notée — prochain rappel ${fd(q.followUpDate)}`);},
   snooze(id){const q=qById(id);q.followUpDate=addDays(today(),3);save();render();toast('Reporté de 3 jours');},
   accept(id){const q=qById(id);q.status='acceptee';q.followUpDate='';save();render();toast('Soumission acceptée 🎉');},
-  lost(id){const q=qById(id);q.status='sans_suite';q.followUpDate='';save();render();toast('Classée sans suite');},
+  lost(id){const q=qById(id);q.status='sans_suite';q.followUpDate='';tourTouch(q,'« '+q.title+' » classée sans suite');save();render();toast('Classée sans suite');},
   billed(id){const q=qById(id);const pre={eventDate:q.eventDate||'',notes:q.estimateNo&&q.notes?q.notes.replace(/\n\(Statut déduit:[^)]*\)/,''):'',linkQuote:q.id};ED=edNew('invoice',q.clientId,pre);if(q.event)edEventFrom(ED,q.event);
     if(q.lines&&q.lines.length)ED.lines=q.lines.map(l=>({desc:l.desc,qty:l.qty,unit:l.unit||'',rate:l.rate,discType:l.discType||'$',discVal:l.discVal!=null?l.discVal:(l.discount||''),taxable:l.taxable!==false}));
     else if(q.amount)ED.lines.push({desc:q.activities||q.title,qty:1,unit:'',rate:q.amount,discType:'%',discVal:'',taxable:true});go('edit','x');},
@@ -1120,6 +1373,18 @@ const A={
   askm(){asKm();},
   edelquote(){const q=ED.linkQuote?qById(ED.linkQuote):DB.quotes.find(x=>x.estimateNo===ED.origNo);if(!q)return;if(!confirm('Supprimer cette soumission / demande ?'))return;
     DB.quotes=DB.quotes.filter(x=>x.id!==q.id);CUR_ACT='delq';ED=null;save();go('leads');},
+  exadd(id){const x=ED.extras[+id];ED.lines.push({desc:x.desc,qty:+x.qty||1,unit:x.unit||'',rate:+x.rate||0,discType:'%',discVal:'',taxable:true});ED.extras.splice(+id,1);ED.touched=true;render();toast('Extra ajouté aux items');},
+  exdel(id){ED.extras.splice(+id,1);ED.touched=true;render();},
+  exfree(){ED.extras.push({desc:'',qty:1,unit:'',rate:''});ED.touched=true;render();},
+  exsuggest(){const have=new Set(ED.extras.map(x=>x.desc));asExtras(ED.lines,ED.as.indoor).forEach(x=>{if(!have.has(x.desc))ED.extras.push(x);});ED.touched=true;render();toast("Extras suggérés : retire ceux qui ne s'appliquent pas");},
+  newtour(){TD=tdNew();go('tour','x');},
+  opentour(id){const t=DB.tours.find(x=>x.id===id);if(!t)return;closeModal();ED=null;TD=tdFromTour(t);go('tour',id);},
+  tdcancel(){if(TD&&TD.touched&&!confirm('Abandonner les modifications de cette tournée ?'))return;TD=null;go('quotes');},
+  tdadd(){TD.dates.push(tdNewDate());TD.touched=true;render();},
+  tddel(id){const d=TD.dates[+id];if(d.qid)TD.removed.push(d.qid);TD.dates.splice(+id,1);if(!TD.dates.length)TD.dates.push(tdNewDate());TD.touched=true;render();},
+  tdup(id){const i=+id;if(i>0){[TD.dates[i-1],TD.dates[i]]=[TD.dates[i],TD.dates[i-1]];TD.touched=true;render();}},
+  tddown(id){const i=+id;if(i<TD.dates.length-1){[TD.dates[i+1],TD.dates[i]]=[TD.dates[i],TD.dates[i+1]];TD.touched=true;render();}},
+  tdkm(){tdKm();},tdgeo(){tdGeocode();},tdsave(){tdSave();},
   newinvoice(){ED=edNew('invoice');go('edit','x');},
   newest(){ED=edNew('estimate');go('edit','x');},
   newinvfor(id){ED=edNew('invoice',id);go('edit','x');},
@@ -1204,7 +1469,8 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]');if(a&&A[a.dataset.act]){e.preventDefault();CUR_ACT=a.dataset.act;A[a.dataset.act](a.dataset.id,a);}
 });
 document.addEventListener('change',e=>{
-  if(ED&&view==='edit'&&(e.target.dataset.edcat!==undefined||e.target.dataset.ed==='clientId'||e.target.dataset.ed==='locIdx'||e.target.dataset.ed==='evLoc'||(e.target.dataset.ln&&e.target.dataset.ln.endsWith(':desc')))){edChange(e.target);return;}
+  if(TD&&view==='tour'&&e.target.dataset.td){if(/:(clientId|loc)$/.test(e.target.dataset.td))tdChange(e.target);return;}
+  if(ED&&view==='edit'&&(e.target.dataset.edcat!==undefined||e.target.dataset.excat!==undefined||e.target.dataset.ed==='clientId'||e.target.dataset.ed==='locIdx'||e.target.dataset.ed==='evLoc'||(e.target.dataset.ln&&e.target.dataset.ln.endsWith(':desc')))){edChange(e.target);return;}
   if(ED&&view==='edit')return;
   const setters={qFilter:v=>qFilter=v,cCat:v=>cCat=v,iFilter:v=>iFilter=v,hU:v=>hU=v,cCity:v=>cCity=v,cRadius:v=>cRadius=v,tState:v=>tState=v,tCat:v=>tCat=v};
   const s=e.target.dataset.set;if(s&&setters[s]){setters[s](e.target.value);render();}
@@ -1217,7 +1483,8 @@ document.addEventListener('change',e=>{
   if(e.target.dataset.pay){localStorage.setItem('mgbooking.pay.'+e.target.dataset.pay,e.target.value);toast('Enregistré sur cet appareil');}
 });
 document.addEventListener('input',e=>{
-  if(ED&&view==='edit'&&(e.target.dataset.ed||e.target.dataset.ln||e.target.dataset.payShow||e.target.dataset.as||e.target.dataset.asPkg)){if(e.target.dataset.ed==='clientId'||e.target.dataset.ed==='locIdx'||e.target.dataset.ed==='evLoc')return;edInput(e.target);return;}
+  if(TD&&view==='tour'&&e.target.dataset.td){if(/:(clientId|loc)$/.test(e.target.dataset.td))return;tdInput(e.target);return;}
+  if(ED&&view==='edit'&&(e.target.dataset.ed||e.target.dataset.ln||e.target.dataset.payShow||e.target.dataset.as||e.target.dataset.asPkg||e.target.dataset.ex)){if(e.target.dataset.ed==='clientId'||e.target.dataset.ed==='locIdx'||e.target.dataset.ed==='evLoc')return;edInput(e.target);return;}
   const s=e.target.dataset.set;if(s==='cSearch'||s==='iSearch'||s==='hQ'){const pos=e.target.selectionStart;if(s==='cSearch')cSearch=e.target.value;else if(s==='iSearch')iSearch=e.target.value;else hQ=e.target.value;render();const el=document.querySelector(`[data-set="${s}"]`);el.focus();el.setSelectionRange(pos,pos);}});
 $('#mbg').addEventListener('mousedown',e=>{if(e.target.id==='mbg')closeModal();});
 $('#btnNewQuote').onclick=()=>{if(DB)A.newq();};
