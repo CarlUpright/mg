@@ -157,8 +157,8 @@ a.lnk{color:var(--blue);cursor:pointer}
 // Chaque sauvegarde = un commit (auteur = la personne) + une ligne dans history/AAAA-MM.jsonl.
 const REPO='CarlUpright/mg-booking-data', GH='https://api.github.com';
 const LSK={user:'mgbooking.user',token:'mgbooking.token',pend:'mgbooking.pendingHistory'};
-const COLS={clients:{key:'id',type:'client'},quotes:{key:'id',type:'soumission'},invoices:{key:'no',type:'facture'},tasks:{key:'id',type:'tâche'},tours:{key:'id',type:'tournée'},expenses:{key:'id',type:'dépense'},bank:{key:'sig',type:'transaction'}};
-function normDB(db){db.expenses=db.expenses||[];db.bank=db.bank||[];db.tasks=db.tasks||[];db.tours=db.tours||[];db.clients=db.clients||[];db.quotes=db.quotes||[];db.invoices=db.invoices||[];db.settings=db.settings||{};db.settings.company=db.settings.company||{};
+const COLS={clients:{key:'id',type:'client'},quotes:{key:'id',type:'soumission'},invoices:{key:'no',type:'facture'},tasks:{key:'id',type:'tâche'},tours:{key:'id',type:'tournée'},expenses:{key:'id',type:'dépense'},bank:{key:'sig',type:'transaction'},followups:{key:'id',type:'suivi'}};
+function normDB(db){db.followups=db.followups||[];db.expenses=db.expenses||[];db.bank=db.bank||[];db.tasks=db.tasks||[];db.tours=db.tours||[];db.clients=db.clients||[];db.quotes=db.quotes||[];db.invoices=db.invoices||[];db.settings=db.settings||{};db.settings.company=db.settings.company||{};
   db.clients.forEach(c=>{c.locations=c.locations||[];c.contacts=c.contacts||[];c.aliases=c.aliases||[];});return db;}
 let DB=null, SHA=null, ETAG=null, SERVER=null, USER=localStorage.getItem(LSK.user)||'', TOKEN=localStorage.getItem(LSK.token)||'';
 let dirty=0, saving=false, saveTimer=null, retryTimer=null, labels=[], CUR_ACT='', lastSavedAt='', saveState='ok', saveErr='', HIST=null, HISTMONTHS=2, loginErr='';
@@ -205,6 +205,7 @@ const hasChanges=ch=>ch.settings||Object.keys(COLS).some(c=>ch[c].up.length||ch[
 const trunc=v=>{let s=typeof v==='string'?v:JSON.stringify(v);if(s===undefined)s='';return s.length>240?s.slice(0,240)+'…':s;};
 function entLabel(db,c,e){
   if(c==='clients')return e.name;
+  if(c==='followups'){const cl=(db.clients||[]).find(x=>x.id===e.clientId);return `${cl?cl.name:'?'} — ${String(e.text||'').slice(0,50)}`;}
   if(c==='bank')return `${e.date} ${e.desc} ${Number(e.amount||0).toFixed(2)} $`;
   if(c==='expenses')return `${e.date} ${e.vendor}${e.kind==='rev'?' (revenu)':''} ${Number(e.total||0).toFixed(2)} $`;
   if(c==='tasks'||c==='tours')return c==='tasks'?e.title:e.name;
@@ -300,7 +301,7 @@ window.addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
 setInterval(poll,30000);
 
-const ACTION_LABELS={sent:'Soumission marquée envoyée',relance:'Relance notée',snooze:'Rappel reporté de 3 jours',accept:'Soumission acceptée',lost:'Soumission classée sans suite',
+const ACTION_LABELS={cnotes:'Notes du client modifiées',savefu:'Note de suivi enregistrée',delfu:'Note de suivi supprimée',paydep:'Paiement confirmé avec un dépôt',saveexp:'Dépense enregistrée',sent:'Soumission marquée envoyée',relance:'Relance notée',snooze:'Rappel reporté de 3 jours',accept:'Soumission acceptée',lost:'Soumission classée sans suite',
   billed:'Facture liée à la soumission',paid:'Facture marquée payée',snoozec:'Recontact reporté de 30 jours',norec:'Client exclu du recontact annuel',saveq:'Soumission enregistrée',
   delq:'Soumission supprimée',savec:'Fiche client enregistrée',saveinv:'Facture ajoutée',doimport:'Import de factures',import:"Restauration d'une sauvegarde",setting:'Réglage modifié',
   savelead:'Nouveau lead',edsave:'Facture / soumission enregistrée',edvoid:'Facture annulée',edpay:'Paiement enregistré',savetask:'Tâche enregistrée',deltask:'Tâche supprimée',tdone:'Tâche terminée',treopen:'Tâche rouverte',geocode:'Adresses placées sur la carte',company:'Informations de l\'entreprise modifiées'};
@@ -349,6 +350,20 @@ function followUps(){ // rappels à traiter (soumissions envoyées + pistes avec
 function toSend(){ return DB.quotes.filter(q=>q.status==='a_envoyer'||(q.status==='piste'&&!q.followUpDate))
   .sort((a,b)=>(a.eventDate||'9999').localeCompare(b.eventDate||'9999')); }
 function toBill(){ return DB.quotes.filter(q=>q.status==='acceptee'&&!q.invoiceNo&&q.eventDate&&q.eventDate<=today()); }
+const FU_TYPES={courriel:'📧 Courriel envoyé',appel:'📞 Appel',message:'💬 Message (Messenger / texto)',rencontre:'🤝 Rencontre',recu:'📥 Réponse reçue',autre:'📝 Note'};
+const fuOf=cid=>DB.followups.filter(f=>f.clientId===cid).sort((a,b)=>(b.date+(b.ts||'')).localeCompare(a.date+(a.ts||'')));
+const lastFuRef=ref=>DB.followups.filter(f=>f.ref===ref).sort((a,b)=>(b.date+(b.ts||'')).localeCompare(a.date+(a.ts||'')))[0];
+const fuRefLabel=r=>{if(!r)return '';if(r[0]==='i')return 'Facture '+r.slice(2);const q=DB.quotes.find(x=>x.id===r.slice(2));return q?'Soumission: '+q.title:'';};
+let XFU={clientId:''};
+function fuForm(f,isNew){
+  XFU={clientId:f.clientId};const c=client(f.clientId),invs=DB.invoices.filter(i=>i.clientId===f.clientId&&!i.void).sort((a,b)=>b.date.localeCompare(a.date)),qs=DB.quotes.filter(q=>q.clientId===f.clientId).sort((a,b)=>(b.created||'').localeCompare(a.created||''));
+  openModal(`<h3>${isNew?'Note de suivi':'Modifier la note'} — ${esc(c?c.name:'')}</h3>
+  <div class="two"><div><label>Date</label><input type="date" id="fu-date" value="${f.date}"></div><div><label>Type</label><select id="fu-type">${Object.entries(FU_TYPES).map(([k,v])=>`<option value="${k}" ${k===f.type?'selected':''}>${v}</option>`).join('')}</select></div></div>
+  <label>Note</label><textarea id="fu-text" rows="4" placeholder="Ex. Relance par courriel pour le paiement de la facture, réponse attendue cette semaine">${esc(f.text)}</textarea>
+  <label>Concerne (optionnel)</label><select id="fu-ref"><option value="">— le client en général —</option>${invs.map(i=>`<option value="i:${esc(i.no)}" ${f.ref==='i:'+i.no?'selected':''}>Facture ${esc(i.no)} · ${fd(i.date)} · ${money(i.total)}${invStatus(i)!=='Paid'?' · impayée':''}</option>`).join('')}${qs.map(q=>`<option value="q:${esc(q.id)}" ${f.ref==='q:'+q.id?'selected':''}>Soumission: ${esc(q.title)}</option>`).join('')}</select>
+  ${isNew?`<label>Me rappeler de relancer le (optionnel)</label><input type="date" id="fu-remind" value="${f.remind||''}"><p class="hint">Crée une tâche « Relancer … » dans À faire.</p>`:''}
+  <div class="foot">${isNew?'':`<button class="ghost" data-act="delfu" data-id="${f.id}">Supprimer</button>`}<button data-act="close">Annuler</button><button class="pri" data-act="savefu" data-id="${f.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
+}
 const balOf=i=>r2(i.total-paidOf(i));
 const wordsOf=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!/^(ecole|centre|municipalite|service|services|ville|dépôt|depot|paiement|virement|interac|direct|internet|inc|ltee)$/.test(w));
 function payCands(i){ // dépôts du même montant exact, déposés à la date de la facture ou après, pas déjà utilisés pour une autre facture
@@ -493,8 +508,8 @@ function vToday(){
    <div class="card"><h3>Factures impayées <span class="cnt ${up.length?'red':''}">${up.length}</span></h3>
     <p class="hint">${money(up.reduce((s,i)=>s+i.total,0))} à recevoir.</p>
     ${up.length?up.map(i=>{const c=client(i.clientId);return `<div class="row"><div class="main"><div class="t"><a data-client="${c.id}">${esc(c.name)}</a></div>
-      <div class="d">${i.no} · ${fd(i.date)} · ${money(i.total)} · ${statusTag(i)} · échéance ${fd(dueOf(i))}</div>${payHint(i)}</div>
-      <div class="acts"><button data-act="paid" data-no="${i.no}">Payée ✓</button></div></div>`}).join(''):'<div class="empty">Aucune.</div>'}
+      <div class="d">${i.no} · ${fd(i.date)} · ${money(i.total)} · ${statusTag(i)} · échéance ${fd(dueOf(i))}</div>${payHint(i)}${(()=>{const l=lastFuRef('i:'+i.no);return l?`<div class="d">📝 Dernier suivi: ${esc(FU_TYPES[l.type]||'')} le ${fd(l.date)} — ${esc(l.text.slice(0,70))}</div>`:'';})()}</div>
+      <div class="acts"><button data-act="fuinv" data-no="${i.no}">Relancé ✓</button><button data-act="paid" data-no="${i.no}">Payée ✓</button></div></div>`}).join(''):'<div class="empty">Aucune.</div>'}
    </div>
   </div>`;
 }
@@ -575,6 +590,25 @@ function drawMap(){
   if(h.lat)L.circleMarker([h.lat,h.lng],{radius:7,color:'#E30613',fillColor:'#E30613',fillOpacity:.9}).addTo(MAP).bindTooltip(h.label||'Maison');
   if(pts.length)MAP.fitBounds(pts,{padding:[30,30],maxZoom:10});
 }
+let cfOff=new Set();
+const CF_KINDS=[['q','Soumissions'],['i','Factures'],['p','Paiements'],['f','Suivi'],['t','Tâches'],['e','Événements'],['r','Rappels']];
+const STG_LBL={lead:'Lead',hold:'Hold (soumission envoyée)',confirme:'Confirmé',facture:'Facturé'};
+function clientTimeline(c){
+  const it=[],t=today(),sm='style="color:var(--mut);font-size:12.5px"';
+  for(const q of cQuotes(c.id)){const d=q.sentDate||q.created||q.eventDate||'';
+    it.push({d,k:'q',h:`<div class="it q">📄 <b>${esc(q.title||'Soumission')}</b> ${tag(q.status,STATUS[q.status])}${q.estimateNo?` <span class="d">${esc(q.estimateNo)}</span>`:''}
+     <div class="d" ${sm}>${q.sentDate?`envoyée ${fd(q.sentDate)}`:`créée ${fd(q.created)}`}${q.eventDate?` · événement ${fd(q.eventDate)}`:''}${q.amount!=null?` · ${money(q.amount)}`:''}${q.invoiceNo?` · facture ${esc(q.invoiceNo)}`:''}${q.followUps?` · relancée ${q.followUps} fois`:''}${q.source?` · source: ${esc(q.source)}`:''}
+     ${OPEN.includes(q.status)&&q.followUpDate?` · rappel ${fd(q.followUpDate)}`:''} <a class="lnk" data-act="editq" data-id="${q.id}">modifier</a>${q.lines&&q.lines.length?` · <a class="lnk" data-act="viewquote" data-id="${q.id}">voir le document</a>`:''}</div>${q.notes?`<div class="note">${esc(q.notes)}</div>`:''}${q.docNotes?`<div class="note" ${sm}>Sur la soumission: ${esc(q.docNotes)}</div>`:''}</div>`});
+    if(OPEN.includes(q.status)&&q.followUpDate)it.push({d:q.followUpDate,k:'r',h:`<div class="it">⏰ Rappel prévu: relancer « ${esc(q.title)} » <span class="d">${relDay(q.followUpDate)||''}</span></div>`});}
+  for(const i of DB.invoices.filter(x=>x.clientId===c.id)){
+    const pays=(i.payments||[]);
+    it.push({d:i.date,k:'i',h:`<div class="it i">🧾 <a class="lnk" data-act="viewinv" data-id="${i.no}"><b>Facture ${i.no}</b></a> ${i.void?tag('refusee','Annulée'):statusTag(i)}
+     <div class="d" ${sm}>${money(i.total)}${i.eventDate&&i.eventDate!==i.date?` · événement ${fd(i.eventDate)}`:''}${i.billedAs&&i.billedAs!==c.name?` · facturée à « ${esc(i.billedAs)} »`:''}${!i.void&&balOf(i)>0.005?` · solde ${money(balOf(i))} · échéance ${fd(dueOf(i))}`:''}${i.notes?` · ${esc(i.notes)}`:''}</div></div>`});
+    for(const p of pays)if(p.date)it.push({d:p.date,k:'p',h:`<div class="it">💰 Paiement de <b>${money(p.amount)}</b> reçu · facture ${i.no}${p.method?` · ${esc(p.method)}`:''}${p.note&&!/importé/.test(p.note)?` <span class="d">${esc(p.note)}</span>`:''}</div>`});}
+  for(const f of DB.followups.filter(x=>x.clientId===c.id))it.push({d:f.date,k:'f',h:`<div class="it" style="cursor:pointer" data-act="editfu" data-id="${f.id}">${esc(FU_TYPES[f.type]||f.type)} <span class="d">· ${esc(f.by||'')}${f.ref?' · '+esc(fuRefLabel(f.ref)):''}</span><div class="note">${esc(f.text)}</div></div>`});
+  for(const tk of DB.tasks.filter(x=>x.linked===c.id)){const done=tk.status==='done';it.push({d:done&&tk.doneAt?tk.doneAt.slice(0,10):(tk.due||tk.created||''),k:'t',h:`<div class="it" style="cursor:pointer" data-act="edittask" data-id="${tk.id}">${done?'✅':'☐'} Tâche: <b>${esc(tk.title)}</b> <span class="d">${tk.due?`· échéance ${fd(tk.due)} `:''}${done?'· terminée':''}</span>${tk.notes?`<div class="note">${esc(tk.notes)}</div>`:''}</div>`});}
+  for(const v of calEvents().filter(x=>x.cid===c.id))it.push({d:v.date,k:'e',h:`<div class="it">📅 <b>Événement</b> ${fd(v.date)}${v.end&&v.end>v.date?' au '+fd(v.end):''} <span class="d">· ${esc(STG_LBL[v.stage]||v.stage)} · ${esc(v.sub||'')}${v.city?' · '+esc(v.city):''}</span></div>`});
+  return it.filter(x=>!cfOff.has(x.k)).sort((a,b)=>(b.d||'').localeCompare(a.d||''));}
 function vClient(c){
   if(!c) return '<p>Client introuvable.</p>';
   const inv=cInv(c.id), qs=cQuotes(c.id), s=summary(c), t=today();
@@ -587,20 +621,18 @@ function vClient(c){
    <p class="sub">${s.n} facture(s) · ${money(s.total)} au total${s.event?` · dernier événement: ${fd(s.event)}`:''}</p></div>
    <div><button class="pri" data-act="newinvfor" data-id="${c.id}">+ Facture</button> <button data-act="newfor" data-id="${c.id}">+ Soumission</button> <button data-act="editc" data-id="${c.id}">Modifier la fiche</button></div></div>
   <div class="cols"><div>
-   <div class="card"><h3>Historique</h3><div class="tl">
-   ${items.map(x=>x.k==='q'?`<div class="it q"><b>${esc(x.q.title)}</b> ${tag(x.q.status,STATUS[x.q.status])}
-     <div class="d" style="color:var(--mut);font-size:12.5px">${x.q.sentDate?`envoyée ${fd(x.q.sentDate)}`:`créée ${fd(x.q.created)}`}${x.q.eventDate?` · événement ${fd(x.q.eventDate)}`:''}${x.q.amount!=null?` · ${money(x.q.amount)}`:''}${x.q.invoiceNo?` · ${x.q.invoiceNo}`:''}
-     ${OPEN.includes(x.q.status)&&x.q.followUpDate?` · rappel ${fd(x.q.followUpDate)}`:''} <a class="lnk" data-act="editq" data-id="${x.q.id}">modifier</a>${x.q.lines&&x.q.lines.length?` · <a class="lnk" data-act="viewquote" data-id="${x.q.id}">voir le document</a>`:''}</div>${x.q.notes?`<div class="note">${esc(x.q.notes)}</div>`:''}</div>`
-     :`<div class="it i"><a class="lnk" data-act="viewinv" data-id="${x.i.no}"><b>Facture ${x.i.no}</b></a> ${statusTag(x.i)}
-     <div class="d" style="color:var(--mut);font-size:12.5px">${fd(x.i.date)}${x.i.eventDate&&x.i.eventDate!==x.i.date?` · événement ${fd(x.i.eventDate)}`:''} · ${money(x.i.total)}${x.i.billedAs&&x.i.billedAs!==c.name?` · facturée à « ${esc(x.i.billedAs)} »`:''}</div></div>`).join('')||'<div class="empty">Aucun historique.</div>'}
-   </div></div></div>
+   <div class="card"><div class="bar" style="justify-content:space-between;margin:0"><h3 style="margin:0">Dossier complet</h3><div><button class="pri" data-act="newfu" data-id="${c.id}">+ Note de suivi</button> <button data-act="newtaskfor" data-id="${c.id}">+ Tâche</button></div></div>
+    <div class="bar" style="margin:8px 0">${CF_KINDS.map(([k,l])=>`<label class="d" style="cursor:pointer"><input type="checkbox" data-cf="${k}" ${cfOff.has(k)?'':'checked'}> ${l}</label>`).join(' ')}</div>
+    <div class="tl">${(()=>{let y='',out='';for(const x of clientTimeline(c)){const yy=(x.d||'').slice(0,4)||'Sans date',up=x.d&&x.d>t?'À venir':yy;if(up!==y){y=up;out+=`<h4 style="margin:14px 0 4px;color:var(--mut)">${esc(y)}</h4>`;}out+=`<div class="d" style="color:var(--mut);font-size:12px;margin-top:6px">${x.d?fd(x.d):''}</div>${x.h}`;}return out||'<div class="empty">Rien pour ces filtres.</div>';})()}</div>
+    <p class="hint"><a class="lnk" data-act="cmods" data-id="${c.id}">Voir toutes les modifications de cette fiche dans l'historique</a> (qui a changé quoi, et quand).</p></div></div>
    <div><div class="card"><h3>Prochain contact</h3><p style="margin:6px 0">${rec||'—'}</p>
      ${Object.keys(byYear).length?`<h3 style="margin-top:12px">Facturé par année</h3><dl class="kv">${Object.keys(byYear).sort().reverse().map(y=>`<dt>${y}</dt><dd>${money(byYear[y])}</dd>`).join('')}</dl>`:''}</div>
     <div class="card" style="margin-top:14px"><h3>Contacts</h3>
      ${c.contacts.map(x=>`<div class="row"><div class="main"><div class="t">${esc(x.name||x.email||'—')}</div><div class="d">${esc([x.role,x.name?x.email:'',x.phone].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<div class="empty">Aucun contact.</div>'}
      ${c.aliases.length?`<p class="hint" style="margin-top:8px">Aussi facturé sous : ${esc(c.aliases.join(', '))}</p>`:''}</div>
     <div class="card" style="margin-top:14px"><h3>Adresses</h3>${c.locations.map(l=>`<div class="row"><div class="main"><div class="t">${esc(l.label||c.name)}</div><div class="d">${esc([l.street,l.city,l.postal].filter(Boolean).join(', '))} · ${l.lat!=null?(l.approx?'position approximative':'sur la carte'):l.geoFail?'introuvable sur la carte':'pas encore placée'}</div></div></div>`).join('')||'<div class="empty">Aucune adresse. Ajoute-la avec « Modifier la fiche ».</div>'}</div>
-    ${c.notes?`<div class="card" style="margin-top:14px"><h3>Notes</h3><div class="note">${esc(c.notes)}</div></div>`:''}</div></div>`;
+    <div class="card" style="margin-top:14px"><h3>Notes personnelles</h3><textarea rows="6" style="width:100%" data-cnotes="${c.id}" placeholder="Tes notes sur ce client (se sauvegardent automatiquement)">${esc(c.notes||'')}</textarea></div>
+    ${(()=>{const o=DB.tasks.filter(x=>x.linked===c.id&&x.status!=='done');return o.length?`<div class="card" style="margin-top:14px"><h3>À faire pour ce client</h3>${o.map(x=>`<div class="row"><div class="main"><div class="t">${esc(x.title)}</div><div class="d">${x.due?'échéance '+fd(x.due):''}</div></div><div class="acts"><button class="pri" data-act="tdone" data-id="${x.id}">Fait ✓</button></div></div>`).join('')}</div>`:'';})()}</div></div>`;
 }
 
 /* ====================== vue: factures ====================== */
@@ -1632,7 +1664,7 @@ const A={
     if(isNew)DB.quotes.push(q);save();closeModal();render();toast('Soumission enregistrée');},
   delq(id){if(confirm('Supprimer cette soumission ?')){DB.quotes=DB.quotes.filter(q=>q.id!==id);save();closeModal();render();}},
   sent(id){const q=qById(id);q.status='envoyee';q.sentDate=today();q.followUps=0;q.followUpDate=addDays(today(),+S().followUpDays);save();render();toast(`Marquée envoyée — rappel le ${fd(q.followUpDate)}`);},
-  relance(id){const q=qById(id);q.followUps=(q.followUps||0)+1;q.followUpDate=addDays(today(),+S().followUpDays);
+  relance(id){const q=qById(id);DB.followups.push({id:uid('f'),clientId:q.clientId,date:today(),type:'autre',text:'Relance de la soumission « '+q.title+' » (relance no '+((q.followUps||0)+1)+').',ref:'q:'+q.id,by:USER,ts:new Date().toISOString()});q.followUps=(q.followUps||0)+1;q.followUpDate=addDays(today(),+S().followUpDays);
     save();render();toast(q.followUps>=S().maxFollowUps?`Relance ${q.followUps} faite. Prochain rappel ${fd(q.followUpDate)} — pense à classer « sans suite » si toujours rien.`:`Relance notée — prochain rappel ${fd(q.followUpDate)}`);},
   snooze(id){const q=qById(id);q.followUpDate=addDays(today(),3);save();render();toast('Reporté de 3 jours');},
   accept(id){const q=qById(id);q.status='acceptee';q.followUpDate='';save();render();toast('Soumission acceptée 🎉');},
@@ -1644,6 +1676,17 @@ const A={
   paydep(id,el){const i=DB.invoices.find(x=>x.no===el.dataset.no),t=DB.bank.find(b=>b.sig===el.dataset.sig);if(!i||!t)return;
     if(t.invNo)return alert('Ce dépôt est déjà associé à la facture '+t.invNo+'.');const bal=balOf(i);if(Math.abs(t.amount-bal)>0.005)return alert('Le montant du dépôt ne correspond pas au solde de la facture.');
     i.payments=(i.payments||[]).concat([{date:t.date,amount:bal,method:'Dépôt bancaire ('+t.src+')',note:'Relevé: '+t.desc}]);i.paid=i.total;i.status='Paid';t.invNo=i.no;save();render();toast(`${i.no} marquée payée (dépôt du ${fd(t.date)})`);},
+  newtaskfor(id){taskForm({id:uid('t'),title:'',category:'ventes',priority:'normale',due:'',status:'todo',notes:'',linked:id,created:today(),doneAt:''},true);},
+  cmods(id){const c=client(id);hQ=c?c.name:'';hU='';go('history');},
+  newfu(id){fuForm({id:uid('f'),clientId:id,date:today(),type:'courriel',text:'',ref:''},true);},
+  fuinv(id,el){const i=DB.invoices.find(x=>x.no===el.dataset.no);if(!i)return;fuForm({id:uid('f'),clientId:i.clientId,date:today(),type:'courriel',text:'Rappel de paiement envoyé pour la facture '+i.no+' ('+money(i.total)+').',ref:'i:'+i.no,remind:addDays(today(),7)},true);},
+  editfu(id){const f=DB.followups.find(x=>x.id===id);if(f)fuForm(f,false);},
+  savefu(id,el){const isNew=el.dataset.new==='1',text=$('#fu-text').value.trim();if(!text)return alert('Écris une note.');
+    const f=isNew?{id,clientId:XFU.clientId,by:USER,ts:new Date().toISOString()}:DB.followups.find(x=>x.id===id);
+    Object.assign(f,{date:$('#fu-date').value||today(),type:$('#fu-type').value,text,ref:$('#fu-ref').value});if(!f.ref)delete f.ref;
+    if(isNew){DB.followups.push(f);const rd_=$('#fu-remind')&&$('#fu-remind').value;if(rd_){const c=client(f.clientId);DB.tasks.push({id:uid('t'),title:'Relancer '+(c?c.name:'')+(f.ref?' ('+fuRefLabel(f.ref)+')':''),category:'ventes',priority:'normale',due:rd_,status:'todo',notes:text,linked:f.clientId,created:today(),doneAt:''});}}
+    save();closeModal();render();toast('Note de suivi enregistrée');},
+  delfu(id){if(confirm('Supprimer cette note de suivi ?')){DB.followups=DB.followups.filter(x=>x.id!==id);save();closeModal();render();}},
   snoozec(id){client(id).snoozeUntil=addDays(today(),30);save();render();toast('Reporté de 30 jours');},
   norec(id){if(confirm('Ne plus proposer ce client pour le recontact annuel ?')){client(id).noRecontact=true;save();render();}},
   newc(){clientForm({id:uid('c'),name:'',category:'manettes',contacts:[],aliases:[],locations:[],notes:'',noRecontact:false},true);},
@@ -1798,6 +1841,8 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.closest||!t.closest
   if(t.id==='x-paid'){const f=xnum('#x-paid');$('#x-matches').innerHTML=xMatchesHTML(f,$('#x-kind').value,$('#x-n').dataset.bank);xAutoLine1();}
   if(/^xl\d+-|^x-(paid|incl)$/.test(t.id))xCheck();});
 document.addEventListener('change',e=>{
+  if(e.target.dataset.cnotes){const c=client(e.target.dataset.cnotes);if(c&&c.notes!==e.target.value){c.notes=e.target.value;CUR_ACT='cnotes';save();toast('Notes enregistrées');}return;}
+  if(e.target.dataset.cf){if(e.target.checked)cfOff.delete(e.target.dataset.cf);else cfOff.add(e.target.dataset.cf);render();return;}
   if(e.target.id==='x-incl'&&$('#x-n')){xAutoLine1();xCheck();return;}
   if(/^xl\d+-c$/.test(e.target.id||'')&&$('#x-n')){xCheck();return;}
   if(TD&&view==='tour'&&e.target.dataset.td){if(/:(clientId|loc)$/.test(e.target.dataset.td))tdChange(e.target);return;}
