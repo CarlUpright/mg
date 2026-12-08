@@ -349,6 +349,18 @@ function followUps(){ // rappels à traiter (soumissions envoyées + pistes avec
 function toSend(){ return DB.quotes.filter(q=>q.status==='a_envoyer'||(q.status==='piste'&&!q.followUpDate))
   .sort((a,b)=>(a.eventDate||'9999').localeCompare(b.eventDate||'9999')); }
 function toBill(){ return DB.quotes.filter(q=>q.status==='acceptee'&&!q.invoiceNo&&q.eventDate&&q.eventDate<=today()); }
+const balOf=i=>r2(i.total-paidOf(i));
+const wordsOf=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!/^(ecole|centre|municipalite|service|services|ville|dépôt|depot|paiement|virement|interac|direct|internet|inc|ltee)$/.test(w));
+function payCands(i){ // dépôts du même montant exact, déposés à la date de la facture ou après, pas déjà utilisés pour une autre facture
+  const bal=balOf(i);if(!(bal>0.005)||i.void)return [];
+  const cw=new Set([...wordsOf(client(i.clientId)&&client(i.clientId).name),...wordsOf(i.billedAs)]);
+  return DB.bank.filter(t=>t.amount>0&&!t.invNo&&Math.abs(t.amount-bal)<0.005&&t.date>=i.date).sort((a,b)=>a.date.localeCompare(b.date))
+    .map(t=>({t,name:wordsOf(t.desc).some(w=>cw.has(w))}));}
+function payHint(i){
+  const c=payCands(i);if(!c.length)return '';
+  const same=DB.invoices.filter(j=>j.no!==i.no&&!j.void&&Math.abs(balOf(j)-balOf(i))<0.005&&payCands(j).length);
+  return `<div class="d" style="color:#1b7a3a;margin-top:3px">💰 ${c.length===1?'Il semble avoir été déposé le':'Dépôts possibles:'} ${c.slice(0,3).map(x=>`<b>${fd(x.t.date)}</b> (${esc(x.t.src)} · ${esc(x.t.desc.slice(0,42))}${x.name?' · nom concordant ✔':''}) <button class="pri" data-act="paydep" data-no="${esc(i.no)}" data-sig="${esc(x.t.sig)}">Confirmer le paiement</button>`).join(' ')}
+   ${same.length?`<div style="color:#b3261e">⚠ Même montant que ${same.map(j=>esc(j.no)).join(', ')}: confirmer ce dépôt pour une facture le retire de l'autre.</div>`:''}</div>`;}
 function unpaid(){ return DB.invoices.filter(i=>!i.void&&invStatus(i)!=='Paid').sort((a,b)=>a.date.localeCompare(b.date)); }
 function recontact(){
   const t=today(), lead=+S().recontactLeadDays||0, out=[];
@@ -481,7 +493,7 @@ function vToday(){
    <div class="card"><h3>Factures impayées <span class="cnt ${up.length?'red':''}">${up.length}</span></h3>
     <p class="hint">${money(up.reduce((s,i)=>s+i.total,0))} à recevoir.</p>
     ${up.length?up.map(i=>{const c=client(i.clientId);return `<div class="row"><div class="main"><div class="t"><a data-client="${c.id}">${esc(c.name)}</a></div>
-      <div class="d">${i.no} · ${fd(i.date)} · ${money(i.total)} · ${statusTag(i)} · échéance ${fd(dueOf(i))}</div></div>
+      <div class="d">${i.no} · ${fd(i.date)} · ${money(i.total)} · ${statusTag(i)} · échéance ${fd(dueOf(i))}</div>${payHint(i)}</div>
       <div class="acts"><button data-act="paid" data-no="${i.no}">Payée ✓</button></div></div>`}).join(''):'<div class="empty">Aucune.</div>'}
    </div>
   </div>`;
@@ -601,7 +613,7 @@ function vInvoices(){
   <option value="all">Toutes</option><option value="unpaid" ${iFilter==='unpaid'?'selected':''}>Impayées</option><option value="Overdue" ${iFilter==='Overdue'?'selected':''}>En retard</option><option value="Paid" ${iFilter==='Paid'?'selected':''}>Payées</option><option value="Void" ${iFilter==='Void'?'selected':''}>Annulées</option></select>
   <button data-act="importinv">Importer (CSV)</button> <button data-act="newest">+ Soumission</button> <button class="pri" data-act="newinvoice">+ Nouvelle facture</button></div>
   <table><tr><th>No</th><th>Client</th><th>Date</th><th>Événement</th><th class="num">Total</th><th>Statut</th></tr>
-  ${list.map(i=>{const c=client(i.clientId);return `<tr class="click" data-act="viewinv" data-id="${i.no}"><td>${i.no}</td><td><a class="lnk" data-client="${c.id}">${esc(c.name)}</a>${i.billedAs!==c.name?`<div class="d" style="color:var(--mut);font-size:12.5px">${esc(i.billedAs)}</div>`:''}</td><td>${fd(i.date)}</td><td>${fd(i.eventDate)}</td><td class="num">${money(i.total)}</td><td>${statusTag(i)}</td></tr>`}).join('')}</table>`;
+  ${list.map(i=>{const c=client(i.clientId);return `<tr class="click" data-act="viewinv" data-id="${i.no}"><td>${i.no}</td><td><a class="lnk" data-client="${c.id}">${esc(c.name)}</a>${i.billedAs!==c.name?`<div class="d" style="color:var(--mut);font-size:12.5px">${esc(i.billedAs)}</div>`:''}</td><td>${fd(i.date)}</td><td>${fd(i.eventDate)}</td><td class="num">${money(i.total)}</td><td>${statusTag(i)}${payHint(i)}</td></tr>`}).join('')}</table>`;
 }
 
 /* ====================== vue: réglages ====================== */
@@ -750,7 +762,7 @@ const xCatList=k=>k==='rev'?X_REV:[...new Set([...X_CATS,...DB.expenses.filter(e
 const xYears=()=>[...new Set(DB.expenses.map(e=>e.date.slice(0,4)).concat(DB.invoices.map(i=>(i.date||'').slice(0,4)),[String(new Date().getFullYear())]))].filter(Boolean).sort().reverse();
 function xFiltered(){const q=xQ.trim().toLowerCase();
   return DB.expenses.filter(e=>(!xYear||e.date.startsWith(xYear))&&(!xKind||e.kind===xKind)&&(!xCat||xLines(e).some(l=>l.cat===xCat))
-    &&(!xTodo||(xTodo==='date'?!e.dateOk:xTodo==='est'?xLines(e).some(l=>l.est):xTodo==='nofac'?(e.kind==='dep'&&!e.invoiceNo):xTodo==='norecu'?(e.kind==='dep'&&!e.receipt):xTodo==='noplace'?(e.kind==='dep'&&!(e.place&&e.place.text)):xTodo==='nowhy'?(e.kind==='dep'&&!e.why):true))
+    &&(!xTodo||(xTodo==='date'?!e.bankSig:xTodo==='est'?xLines(e).some(l=>l.est):xTodo==='nofac'?(e.kind==='dep'&&!e.invoiceNo):xTodo==='norecu'?(e.kind==='dep'&&!e.receipt):xTodo==='noplace'?(e.kind==='dep'&&!(e.place&&e.place.text)):xTodo==='nowhy'?(e.kind==='dep'&&!e.why):true))
     &&(!q||[e.vendor,e.desc,e.invoiceNo,xLines(e).map(l=>l.cat+' '+(l.desc||'')).join(' ')].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));}
 // revenus d'une année: saisis (Finance D / manuels) ou factures de l'outil
 const rUseInv=y=>rSrc==='inv'||(rSrc==='auto'&&+y>=2026);
@@ -809,7 +821,7 @@ function xEvAround(date,n){return calEvents().filter(ev=>STG_X.includes(ev.stage
 function xCtx(e){const same=xEvAround(e.date,0);const linked=e.ctx?calEvents().find(v=>v.key===e.ctx):null;return{same,linked,all:linked&&!same.some(v=>v.key===linked.key)?[linked,...same]:same};}
 const xEvTxt=v=>`${esc(v.title)} <span class="hint">${esc(v.sub||'')}${v.city?' · '+esc(v.city):''}</span>`;
 function xRow(e){const cx=xCtx(e);return `<div class="tk" data-act="editexp" data-id="${e.id}" style="cursor:pointer"><div class="main"><div class="t">${esc(e.vendor)}</div>
-   <div class="d">${fd(e.date)}${e.dateOk?'':' <span class="tag t-normale" title="Date à confirmer avec le relevé de carte">date ?</span>'}${e.invoiceNo?' · #'+esc(e.invoiceNo):''}${e.card?' · carte '+esc(e.card):''}${e.receipt?' · 📎':''}${e.place&&e.place.text?' · 📍 '+esc(e.place.text):''}${e.desc?' · '+esc(e.desc):''}</div>
+   <div class="d">${fd(e.date)}${e.bankSig?' <span class="hint" title="Date confirmée par le relevé">✔ relevé</span>':' <span class="tag t-normale" title="Pas encore liée à une transaction de relevé">sans relevé</span>'}${e.invoiceNo?' · #'+esc(e.invoiceNo):''}${e.card?' · carte '+esc(e.card):''}${e.receipt?' · 📎':''}${e.place&&e.place.text?' · 📍 '+esc(e.place.text):''}${e.desc?' · '+esc(e.desc):''}</div>
    <div class="d">${xLines(e).map(x=>esc(x.cat||'(sans catégorie)')+(x.est?' ≈':'')+(xLines(e).length>1?' '+money(x.sub):'')).join(' + ')}</div>
    ${e.why?`<div class="d">💬 <b>${esc(e.why)}</b></div>`:''}${cx.all.length?`<div class="d">📅 ${cx.all.map(xEvTxt).join(' · ')}${e.ctx&&!e.why?'':''}</div>`:(e.kind==='dep'&&!e.why?'<div class="d" style="color:var(--mut)">Aucun événement ce jour-là: ajoute une raison si utile.</div>':'')}</div>
    <div style="text-align:right;white-space:nowrap;font-weight:600;color:${e.kind==='rev'?'#1b7a3a':'inherit'}">${e.kind==='rev'?'+':''}${money(e.total)}<div class="hint">${(+e.tps||+e.tvq)?'TPS '+money(e.tps)+' · TVQ '+money(e.tvq):'sans taxes'}</div></div></div>`;}
@@ -823,24 +835,24 @@ function vBank(){
   const q=bQ.trim().toLowerCase(),opt=(v,t,c)=>`<option value="${v}" ${v===c?'selected':''}>${esc(t)}</option>`;
   const srcs=[...new Set(DB.bank.map(t=>bankLabel(t)))].sort();
   const all=DB.bank.filter(t=>(!bYear||t.date.startsWith(bYear))&&(!bSrc||bankLabel(t)===bSrc)&&(!q||(t.desc+' '+t.amount).toLowerCase().includes(q)));
-  const l=all.filter(t=>bState==='all'||(bState==='linked'?t.expId&&t.expId!=='__none':bState==='none'?t.expId==='__none':!t.expId&&t.amount<0)).sort((a,b)=>b.date.localeCompare(a.date));
+  const l=all.filter(t=>bState==='all'||(bState==='linked'?t.expId&&t.expId!=='__none':bState==='none'?t.expId==='__none':bState==='dep'?t.amount>0:!t.expId&&t.amount<0)).sort((a,b)=>b.date.localeCompare(a.date));
   const miss=all.filter(t=>!t.expId&&t.amount<0),tot=miss.reduce((a,t)=>a+Math.abs(t.amount),0);
   return `<h2>Relevés bancaires</h2><p class="sub">Les transactions de tes cartes et comptes. Chaque achat devrait avoir sa facture: ceux sans facture sont la liste de ce qu'il reste à entrer. <a class="lnk" data-act="newexp">+ Entrer une facture par son montant</a></p>
   <div class="bar"><select data-set="bYear"><option value="">Toutes les années</option>${xYears().map(y=>opt(y,y,bYear)).join('')}</select>
   <select data-set="bSrc"><option value="">Tous les comptes</option>${srcs.map(x=>opt(x,x,bSrc)).join('')}</select>
-  <select data-set="bState">${opt('unlinked','Sans facture (achats)',bState)}${opt('linked','Avec facture',bState)}${opt('none','Marquées « pas de facture »',bState)}${opt('all','Toutes',bState)}</select>
+  <select data-set="bState">${opt('unlinked','Sans facture (achats)',bState)}${opt('linked','Avec facture',bState)}${opt('none','Marquées « pas de facture »',bState)}${opt('dep','Dépôts (entrées d’argent)',bState)}${opt('all','Toutes',bState)}</select>
   <input data-set="bQ" value="${esc(bQ)}" placeholder="Rechercher ou montant…"><button data-act="bankcsv">Exporter CSV</button></div>
   <div class="grid"><div class="card"><b>Achats sans facture</b><div class="big">${miss.length}</div><div class="hint">${money(rd(tot))}</div></div><div class="card"><b>Transactions importées</b><div class="big">${DB.bank.length}</div></div></div>
-  <div class="card"><b>${l.length} transaction(s)</b>${l.slice(0,bLimit).map(t=>`<div class="tk"><div class="main"><div class="t">${esc(t.desc)}</div><div class="d">${fd(t.date)} · ${esc(bankLabel(t))}${t.expId&&t.expId!=='__none'?` · <span class="ok-msg">facture ✔</span>`:t.expId==='__none'?' · pas de facture (noté)':''}</div></div>
+  <div class="card"><b>${l.length} transaction(s)</b>${l.slice(0,bLimit).map(t=>`<div class="tk"><div class="main"><div class="t">${esc(t.desc)}</div><div class="d">${fd(t.date)} · ${esc(bankLabel(t))}${t.invNo?` · <span class="ok-msg">paiement de ${esc(t.invNo)} ✔</span>`:''}${t.expId&&t.expId!=='__none'?` · <span class="ok-msg">facture ✔</span>`:t.expId==='__none'?' · pas de facture (noté)':''}</div></div>
    <div style="text-align:right;white-space:nowrap;font-weight:600;color:${t.amount>0?'#1b7a3a':'inherit'}">${t.amount>0?'+':''}${money(t.amount)}</div>
-   <div class="acts">${t.expId&&t.expId!=='__none'?`<button data-act="editexp" data-id="${esc(t.expId)}">Voir</button>`:`<button class="pri" data-act="bankadd" data-id="${esc(t.sig)}">Entrer la facture</button><button data-act="banknone" data-id="${esc(t.sig)}">${t.expId==='__none'?'Annuler':'Pas de facture'}</button>`}</div></div>`).join('')||'<div class="empty">Aucune transaction (importe tes relevés).</div>'}
+   <div class="acts">${t.amount>0?'':t.expId&&t.expId!=='__none'?`<button data-act="editexp" data-id="${esc(t.expId)}">Voir</button>`:`<button class="pri" data-act="bankadd" data-id="${esc(t.sig)}">Entrer la facture</button><button data-act="banknone" data-id="${esc(t.sig)}">${t.expId==='__none'?'Annuler':'Pas de facture'}</button>`}</div></div>`).join('')||'<div class="empty">Aucune transaction (importe tes relevés).</div>'}
    ${l.length>bLimit?`<div style="text-align:center;padding:10px"><button data-act="bmore">Voir plus (${l.length-bLimit})</button></div>`:''}</div>`;
 }
 function vExpenses(){
   const l=xFiltered();if(xSort==='asc')l.reverse();
   const opt=(v,t,c)=>`<option value="${v}" ${v===c?'selected':''}>${esc(t)}</option>`;
   let rv=0,dp=0;for(const e of l)for(const x of xLines(e)){if(e.kind==='rev')rv+=+x.sub||0;else dp+=+x.sub||0;}
-  const todo={date:DB.expenses.filter(e=>!e.dateOk).length,est:DB.expenses.filter(e=>xLines(e).some(x=>x.est)).length,noplace:DB.expenses.filter(e=>e.kind==='dep'&&(!e.place||!e.place.text)).length};
+  const todo={date:DB.expenses.filter(e=>!e.bankSig).length,est:DB.expenses.filter(e=>xLines(e).some(x=>x.est)).length,noplace:DB.expenses.filter(e=>e.kind==='dep'&&(!e.place||!e.place.text)).length};
   const placed=l.filter(e=>e.place&&e.place.lat!=null).length,unplaced=l.filter(e=>e.place&&e.place.text&&e.place.lat==null&&!e.place.fail).length;
   const body=xMode==='map'?`<div id="map"></div><p class="hint"><b>${placed}</b> reçu(s) sur la carte. ${unplaced?`<b>${unplaced}</b> adresse(s) à placer: <button class="pri" data-act="xgeo" ${geoBusy?'disabled':''}>Placer sur la carte</button> <span class="d">(chaque adresse est envoyée une seule fois à OpenStreetMap)</span>`:''} ${l.filter(e=>!e.place||!e.place.text).length?`· ${l.filter(e=>!e.place||!e.place.text).length} sans lieu (ajoute le lieu dans la fiche).`:''} <label><input type="checkbox" data-set="xShowEv" ${xShowEv?'checked':''}> montrer aussi les événements (carrés bleus)</label> <span id="geoMsg">${esc(geoMsg)}</span></p>`
     :xMode==='journal'?`<div class="card">${xJournal(l)}</div>`
@@ -851,7 +863,7 @@ function vExpenses(){
   <select data-set="xYear"><option value="">Toutes les années</option>${xYears().map(y=>opt(y,y,xYear)).join('')}</select>
   <select data-set="xKind"><option value="">Dépenses + revenus</option>${opt('dep','Dépenses seulement',xKind)}${opt('rev','Revenus seulement',xKind)}</select>
   <select data-set="xCat"><option value="">Toutes les catégories</option>${[...X_REV,...xCatList('dep')].map(c=>opt(c,c,xCat)).join('')}</select>
-  <select data-set="xTodo"><option value="">Tout</option>${opt('date','Date à confirmer ('+todo.date+')',xTodo)}${opt('est','Répartition estimée ('+todo.est+')',xTodo)}${opt('nofac','Sans no de facture',xTodo)}${opt('norecu','Sans reçu',xTodo)}${opt('noplace','Sans lieu ('+todo.noplace+')',xTodo)}${opt('nowhy','Sans raison',xTodo)}</select>
+  <select data-set="xTodo"><option value="">Tout</option>${opt('date','Sans lien avec un relevé ('+todo.date+')',xTodo)}${opt('est','Répartition estimée ('+todo.est+')',xTodo)}${opt('nofac','Sans no de facture',xTodo)}${opt('norecu','Sans reçu',xTodo)}${opt('noplace','Sans lieu ('+todo.noplace+')',xTodo)}${opt('nowhy','Sans raison',xTodo)}</select>
   <input data-set="xQ" value="${esc(xQ)}" placeholder="Rechercher…"><button class="pri" data-act="newexp">+ Dépense / revenu</button><button data-act="expcsv">Exporter CSV</button></div>
   <div class="grid"><div class="card"><b>Revenus</b><div class="big">${money(rd(rv))}</div></div><div class="card"><b>Dépenses</b><div class="big">${money(rd(dp))}</div></div><div class="card"><b>Résultat</b><div class="big" style="color:${rv-dp<0?'#b3261e':'#1b7a3a'}">${money(rd(rv-dp))}</div></div></div>${body}`;
 }
@@ -910,14 +922,14 @@ function expForm(x,isNew){
   <div><label>Événement lié (calendrier, ±3 jours)</label><select id="x-ctx"><option value="">— aucun / automatique —</option>${xEvAround(x.date||today(),3).map(v=>`<option value="${esc(v.key)}" ${x.ctx===v.key?'selected':''}>${esc(fd(v.date)+' · '+v.title)}</option>`).join('')}</select></div></div>
   <label>Pourquoi cette dépense? (contrat, formation, voyage…)</label><input id="x-why" value="${esc(x.why||'')}" placeholder="Ex. Repas pendant la tournée Alma"></details>
   <div class="two"><div><label>Paiement</label><select id="x-pay"><option value="">—</option><option value="comptant" ${x.pay==='comptant'?'selected':''}>Comptant / débit</option><option value="carte" ${x.pay==='carte'?'selected':''}>Carte de crédit</option><option value="autre" ${x.pay==='autre'?'selected':''}>Autre</option></select></div><div><label>Carte (4 derniers chiffres)</label><input id="x-card" maxlength="4" value="${esc(x.card)}"></div></div>
-  <label><input type="checkbox" id="x-ok" ${x.dateOk?'checked':''}> Date confirmée (relevé ou facture)</label>
+  <div class="hint" id="x-dstat">${x.bankSig?'✔ Date confirmée par le relevé':'Date de la facture, non vérifiée au relevé (choisis la transaction correspondante pour la confirmer)'}</div>
   <div class="foot">${isNew?'':`<button class="ghost" data-act="delexp" data-id="${x.id}">Supprimer</button>`}<button data-act="close">Annuler</button>${isNew?'<button data-act="saveexpnext">Enregistrer + une autre</button>':''}<button class="pri" data-act="saveexp" data-id="${x.id}" data-new="${isNew?1:0}">Enregistrer</button></div>`);
   xCheck();
 }
 const xnum=id=>{const e=$(id);const v=e?parseFloat(String(e.value).replace(',','.')):0;return isNaN(v)?0:rd(v);};
 function xReadForm(){const n=+$('#x-n').dataset.n,lines=[];
   for(let i=0;i<n;i++){if(!$('#xl'+i+'-c'))continue;lines.push({cat:$('#xl'+i+'-c').value,desc:$('#xl'+i+'-d').value.trim(),sub:xnum('#xl'+i+'-s'),tps:xnum('#xl'+i+'-p'),tvq:xnum('#xl'+i+'-q')});}
-  return{kind:$('#x-kind').value,date:$('#x-date').value,vendor:$('#x-vendor').value.trim(),invoiceNo:$('#x-no').value.trim(),lines,pay:$('#x-pay').value,card:$('#x-card').value.trim(),desc:$('#x-desc').value.trim(),dateOk:$('#x-ok').checked,placeText:$('#x-place').value.trim(),why:$('#x-why').value.trim(),ctx:$('#x-ctx').value,paid:xnum('#x-paid')||'',incl:$('#x-incl').checked,bankSig:$('#x-n').dataset.bank||''};}
+  return{kind:$('#x-kind').value,date:$('#x-date').value,vendor:$('#x-vendor').value.trim(),invoiceNo:$('#x-no').value.trim(),lines,pay:$('#x-pay').value,card:$('#x-card').value.trim(),desc:$('#x-desc').value.trim(),dateOk:!!($('#x-n').dataset.bank),placeText:$('#x-place').value.trim(),why:$('#x-why').value.trim(),ctx:$('#x-ctx').value,paid:xnum('#x-paid')||'',incl:$('#x-incl').checked,bankSig:$('#x-n').dataset.bank||''};}
 const xRerender=f=>{const o=Object.assign({id:XF.id,receipt:XF.receipt,src:XF.src,place:f.placeText?{text:f.placeText}:null},f);expForm(o,XF.isNew);};
 function xSave(id,isNew,next){
   const f=xReadForm();const x=isNew?{id,receipt:'',src:'Manuel'}:DB.expenses.find(e=>e.id===id);
@@ -926,7 +938,7 @@ function xSave(id,isNew,next){
   ls.forEach(l=>{if(!l.desc)delete l.desc;});
   const sub=rd(ls.reduce((a,l)=>a+l.sub,0)),tps=rd(ls.reduce((a,l)=>a+l.tps,0)),tvq=rd(ls.reduce((a,l)=>a+l.tvq,0)),total=rd(sub+tps+tvq);
   if(f.paid&&Math.abs(total-f.paid)>0.015&&!confirm(`Le total des lignes (${total.toFixed(2)} $) diffère du montant payé (${f.paid.toFixed(2)} $). Enregistrer quand même?`))return;
-  Object.assign(x,{kind:f.kind,date:f.date,vendor:f.vendor,invoiceNo:f.invoiceNo,lines:ls,sub,tps,tvq,total,pay:f.pay,card:f.card,desc:f.desc,dateOk:f.dateOk,why:f.why,ctx:f.ctx});
+  Object.assign(x,{kind:f.kind,date:f.date,vendor:f.vendor,invoiceNo:f.invoiceNo,lines:ls,sub,tps,tvq,total,pay:f.pay,card:f.card,desc:f.desc,dateOk:!!f.bankSig,why:f.why,ctx:f.ctx});
   if(f.placeText){if(!x.place||x.place.text!==f.placeText)x.place={text:f.placeText,lat:null,lng:null};}else delete x.place;
   if(!x.why)delete x.why;if(!x.ctx)delete x.ctx;
   DB.bank.forEach(t=>{if(t.expId===x.id&&t.sig!==f.bankSig)t.expId='';});
@@ -1629,6 +1641,9 @@ const A={
     if(q.lines&&q.lines.length)ED.lines=q.lines.map(l=>({desc:l.desc,qty:l.qty,unit:l.unit||'',rate:l.rate,discType:l.discType||'$',discVal:l.discVal!=null?l.discVal:(l.discount||''),taxable:l.taxable!==false}));
     else if(q.amount)ED.lines.push({desc:q.activities||q.title,qty:1,unit:'',rate:q.amount,discType:'%',discVal:'',taxable:true});go('edit','x');},
   paid(id,el){const i=DB.invoices.find(x=>x.no===el.dataset.no);const rest=r2(i.total-paidOf(i));i.payments=(i.payments||[]).concat(rest>0?[{date:today(),amount:rest,method:'',note:''}]:[]);i.paid=i.total;i.status='Paid';save();render();toast(`${i.no} marquée payée`);},
+  paydep(id,el){const i=DB.invoices.find(x=>x.no===el.dataset.no),t=DB.bank.find(b=>b.sig===el.dataset.sig);if(!i||!t)return;
+    if(t.invNo)return alert('Ce dépôt est déjà associé à la facture '+t.invNo+'.');const bal=balOf(i);if(Math.abs(t.amount-bal)>0.005)return alert('Le montant du dépôt ne correspond pas au solde de la facture.');
+    i.payments=(i.payments||[]).concat([{date:t.date,amount:bal,method:'Dépôt bancaire ('+t.src+')',note:'Relevé: '+t.desc}]);i.paid=i.total;i.status='Paid';t.invNo=i.no;save();render();toast(`${i.no} marquée payée (dépôt du ${fd(t.date)})`);},
   snoozec(id){client(id).snoozeUntil=addDays(today(),30);save();render();toast('Reporté de 30 jours');},
   norec(id){if(confirm('Ne plus proposer ce client pour le recontact annuel ?')){client(id).noRecontact=true;save();render();}},
   newc(){clientForm({id:uid('c'),name:'',category:'manettes',contacts:[],aliases:[],locations:[],notes:'',noRecontact:false},true);},
