@@ -407,7 +407,7 @@ const hav=(a,b,c,d)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b),h=Math
 const kmHome=l=>{const h=S().home;return l.lat==null||!h?null:hav(h.lat,h.lng,l.lat,l.lng);};
 
 /* ====================== navigation ====================== */
-const TABS=[['today','Aujourd\'hui'],['calendar','Calendrier'],['leads','Leads'],['quotes','Soumissions'],['clients','Clients'],['invoices','Factures'],['tasks','À faire'],['expenses','Dépenses'],['results','Résultats'],['history','Historique'],['settings','Réglages']];
+const TABS=[['today','Aujourd\'hui'],['calendar','Calendrier'],['leads','Leads'],['quotes','Soumissions'],['clients','Clients'],['invoices','Factures'],['tasks','À faire'],['expenses','Dépenses'],['bank','Relevés'],['results','Résultats'],['history','Historique'],['settings','Réglages']];
 let view='today', clientId=null, qFilter='open', cSearch='', cCat='manettes', iFilter='all', iSearch='';
 let cMode='list', cCity='', cRadius='', cNoAddr=false, tState='open', tCat='', MAP=null, geoBusy=false, geoMsg='';
 function go(v,id){view=v;clientId=id||null;location.hash=id?`${v}/${id}`:v;render();window.scrollTo(0,0);}
@@ -419,7 +419,7 @@ function renderNav(){
 function render(){
   if(!DB){ $('#nav').innerHTML=''; $('#app').innerHTML=(TOKEN&&USER)?`<p class="sub" style="padding:30px">${loginErr?`<span class="err-msg">${esc(loginErr)}</span><br>`:'Chargement des données…'}${loginErr?'<br><button data-act="logout">Se reconnecter</button>':''}</p>`:vLogin(); return; }
   if(MAP){try{MAP.remove();}catch(e){}MAP=null;}
-  renderNav(); const f={today:vToday,leads:vLeads,quotes:vQuotes,clients:vClients,invoices:vInvoices,tasks:vTasks,expenses:vExpenses,results:vResults,history:vHistory,settings:vSettings,edit:vEdit,tour:vTour,calendar:vCalendar}[view]||vToday; $('#app').innerHTML=f();
+  renderNav(); const f={today:vToday,leads:vLeads,quotes:vQuotes,clients:vClients,invoices:vInvoices,tasks:vTasks,expenses:vExpenses,results:vResults,bank:vBank,history:vHistory,settings:vSettings,edit:vEdit,tour:vTour,calendar:vCalendar}[view]||vToday; $('#app').innerHTML=f();
   $('#btnUser').textContent='👤 '+(USER||'?');
   if(view==='clients'&&!clientId&&cMode==='map')drawMap();
   if(view==='expenses'&&xMode==='map')drawExpMap();
@@ -869,6 +869,23 @@ function xJournal(l){ // jour par jour, avec les événements du calendrier de l
   return ds.map(d=>{const ev=xEvAround(d,0),tot=days[d].filter(e=>e.kind==='dep').reduce((a,e)=>a+e.total,0);
     return `<div style="margin:14px 0 4px;padding:6px 10px;background:#f1f3f7;border-radius:6px"><b>${fdLong(d)}</b>${tot?` <span class="hint">· dépensé ${money(rd(tot))}</span>`:''}
     ${ev.length?`<div class="d">📅 ${ev.map(xEvTxt).join(' · ')}</div>`:'<div class="hint">Aucun événement au calendrier</div>'}</div>${days[d].map(xRow).join('')}`;}).join('')||'<div class="empty">Rien pour ces filtres.</div>';}
+/* ---- Relevés: consultation seulement (où j'ai dépensé à telle date). Aucun suivi de factures manquantes. ---- */
+function vBank(){
+  const opt=(v,t,c)=>`<option value="${v}" ${v===c?'selected':''}>${esc(t)}</option>`,q=bQ.trim().toLowerCase().replace(',','.');
+  const months=[...new Set(DB.bank.map(t=>t.date.slice(0,7)))].sort().reverse(),m=bMonth||months[0]||'',srcs=[...new Set(DB.bank.map(t=>bankLabel(t)))].sort();
+  const l=DB.bank.filter(t=>(m==='all'||!m||t.date.startsWith(m))&&(!bSrc||bankLabel(t)===bSrc)&&(!q||(t.desc+' '+(t.merchant||'')+' '+(t.city||'')+' '+Math.abs(t.amount).toFixed(2)).toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||String(b.sig).localeCompare(String(a.sig)));
+  const days={};l.slice(0,bLimit).forEach(t=>(days[t.date]=days[t.date]||[]).push(t));
+  const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  return `<h2>Relevés</h2><p class="sub">Où j'ai dépensé, jour par jour (cartes et comptes). Pour consulter seulement: les dépenses se saisissent dans « Dépenses ».</p>
+  <div class="bar"><select data-set="bMonth">${opt('all','Tous les mois',m)}${months.map(x=>opt(x,MOIS_FR[+x.slice(5)-1]+' '+x.slice(0,4),m)).join('')}</select>
+  <select data-set="bSrc"><option value="">Tous les comptes</option>${srcs.map(x=>opt(x,x,bSrc)).join('')}</select>
+  <input data-set="bQ" value="${esc(bQ)}" placeholder="Rechercher un commerçant, une ville ou un montant…"></div>
+  ${Object.keys(days).sort().reverse().map(d=>{const ev=xEvAround(d,0),out=days[d].filter(t=>t.amount<0).reduce((a,t)=>a+Math.abs(t.amount),0);
+    return `<div style="margin:14px 0 4px;padding:6px 10px;background:#f1f3f7;border-radius:6px"><b>${fdLong(d)}</b>${out?` <span class="hint">· ${money(rd(out))} dépensé</span>`:''}${ev.length?`<div class="d">📅 ${ev.map(xEvTxt).join(' · ')}</div>`:''}</div>
+    <div class="card" style="margin:0">${days[d].map(t=>`<div class="tk"><div class="main"><div class="t" title="${esc(t.desc)}">${esc(t.amount>0?t.desc:vendorFromBank(t))}</div><div class="d">${esc(bankLabel(t))}${bankCity(t)?' · 📍 '+esc(bankCity(t)):''}${t.invNo?` · 💰 paiement de ${esc(t.invNo)}`:''}${t.expId&&t.expId!=='__none'?` · <a class="lnk" data-act="editexp" data-id="${esc(t.expId)}">✔ dépense au dossier</a>`:''}</div></div>
+      <div style="text-align:right;white-space:nowrap;font-weight:600;color:${t.amount>0?'#1b7a3a':'inherit'}">${t.amount>0?'+':''}${money(t.amount)}</div></div>`).join('')}</div>`;}).join('')||'<div class="empty">Aucune transaction pour ces filtres.</div>'}
+  ${l.length>bLimit?`<div style="text-align:center;padding:10px"><button data-act="bmore">Voir plus (${l.length-bLimit})</button></div>`:''}`;
+}
 function vExpenses(){
   const l=xFiltered();if(xSort==='asc')l.reverse();
   const opt=(v,t,c)=>`<option value="${v}" ${v===c?'selected':''}>${esc(t)}</option>`;
@@ -935,7 +952,7 @@ function xLineRow(i,k,x){const cs=xCatList(k);if(x.cat&&!cs.includes(x.cat))cs.p
   <input id="xl${i}-d" style="${G(4)}" placeholder="Description" value="${esc(x.desc||'')}"><span id="xl${i}-tot" class="d" style="${G(2)};text-align:right;font-weight:600">${tot?money(tot):''}</span><a class="lnk" data-act="xdelline" data-id="${i}" title="Retirer la ligne" style="${G(1)};text-align:center">✕</a>
   <input id="xl${i}-s" style="${G(2)}" inputmode="decimal" placeholder="Montant ($)" value="${amt}"><input id="xl${i}-n" style="${G(1)}" inputmode="decimal" placeholder="Qté" value="${qty}"><select id="xl${i}-t" style="${G(5)}" title="Taxes de cette ligne">${taxOpts(tax)}</select>
   <input id="xl${i}-p" style="${G(2)}" inputmode="decimal" placeholder="TPS/TVH" value="${x.tps||''}" data-man="${man}"><input id="xl${i}-q" style="${G(2)}" inputmode="decimal" placeholder="TVQ/TVP" value="${second}" data-man="${man}"></div>`;}
-let XF={id:'',isNew:true,receipt:'',src:''};
+let XF={id:'',isNew:true,receipt:'',src:''}, bSrc='', bQ='', bMonth='', bLimit=400;
 const bankLabel=t=>t.src+(t.card?' '+t.card:'');
 const bankCity=t=>t.city?t.city+(t.prov?', '+t.prov:''):'';
 const vendorFromDesc=d=>{let w=String(d||'').replace(/\s+/g,' ').trim().split(' ');if(w.length>2&&/^[A-Z]{2}$/.test(w[w.length-1]))w.pop();return w.join(' ').toLowerCase().replace(/(^|[\s\-'(\/])([a-zà-ÿ])/g,(m,a,b)=>a+b.toUpperCase());};
@@ -1939,6 +1956,7 @@ const A={
   saveexpnext(id,el){return xSave(XF.id,true,true);},
   delexp(id){if(confirm('Supprimer cette ligne ?')){DB.bank.forEach(t=>{if(t.expId===id)t.expId='';});DB.expenses=DB.expenses.filter(e=>e.id!==id);save();closeModal();render();}},
   xmore(){xLimit+=150;render();},
+  bmore(){bLimit+=400;render();},
   xtodocat(){xTodo='cat';xYear=rYear;xKind='';xMode='list';go('expenses');},
   xgeo(){geocodeExp();},
   rcat(id){xCat=id;xYear=rYear;xKind='';go('expenses');},
@@ -1990,7 +2008,7 @@ document.addEventListener('change',e=>{
   if(TD&&view==='tour'&&e.target.dataset.td){if(/:(clientId|loc)$/.test(e.target.dataset.td))tdChange(e.target);return;}
   if(ED&&view==='edit'&&(e.target.dataset.edcat!==undefined||e.target.dataset.excat!==undefined||e.target.dataset.ed==='clientId'||e.target.dataset.ed==='locIdx'||e.target.dataset.ed==='evLoc'||(e.target.dataset.ln&&e.target.dataset.ln.endsWith(':desc')))){edChange(e.target);return;}
   if(ED&&view==='edit')return;
-  const setters={qFilter:v=>qFilter=v,cCat:v=>cCat=v,iFilter:v=>iFilter=v,hU:v=>hU=v,cCity:v=>cCity=v,cRadius:v=>cRadius=v,tState:v=>tState=v,tCat:v=>tCat=v,xYear:v=>xYear=v,xCat:v=>xCat=v,xKind:v=>xKind=v,xTodo:v=>xTodo=v,rYear:v=>rYear=v,rSrc:v=>rSrc=v,xMode:v=>xMode=v,xSort:v=>xSort=v};
+  const setters={qFilter:v=>qFilter=v,cCat:v=>cCat=v,iFilter:v=>iFilter=v,hU:v=>hU=v,cCity:v=>cCity=v,cRadius:v=>cRadius=v,tState:v=>tState=v,tCat:v=>tCat=v,xYear:v=>xYear=v,xCat:v=>xCat=v,xKind:v=>xKind=v,xTodo:v=>xTodo=v,rYear:v=>rYear=v,rSrc:v=>rSrc=v,xMode:v=>xMode=v,xSort:v=>xSort=v,bSrc:v=>bSrc=v,bMonth:v=>bMonth=v};
   const s=e.target.dataset.set;if(s&&setters[s]){setters[s](e.target.value);render();}
   if(e.target.dataset.set==='cNoAddr'){cNoAddr=e.target.checked;render();}
   if(e.target.dataset.set==='xShowEv'){xShowEv=e.target.checked;render();}
@@ -2006,7 +2024,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{
   if(TD&&view==='tour'&&e.target.dataset.td){if(/:(clientId|loc)$/.test(e.target.dataset.td))return;tdInput(e.target);return;}
   if(ED&&view==='edit'&&(e.target.dataset.ed||e.target.dataset.ln||e.target.dataset.payShow||e.target.dataset.as||e.target.dataset.asPkg||e.target.dataset.ex)){if(e.target.dataset.ed==='clientId'||e.target.dataset.ed==='locIdx'||e.target.dataset.ed==='evLoc')return;edInput(e.target);return;}
-  const s=e.target.dataset.set;if(s==='cSearch'||s==='iSearch'||s==='hQ'||s==='xQ'){const pos=e.target.selectionStart;if(s==='cSearch')cSearch=e.target.value;else if(s==='iSearch')iSearch=e.target.value;else if(s==='xQ'){xQ=e.target.value;xLimit=150;}else hQ=e.target.value;render();const el=document.querySelector(`[data-set="${s}"]`);el.focus();el.setSelectionRange(pos,pos);}});
+  const s=e.target.dataset.set;if(s==='cSearch'||s==='iSearch'||s==='hQ'||s==='xQ'||s==='bQ'){const pos=e.target.selectionStart;if(s==='bQ'){bQ=e.target.value;bLimit=400;}else if(s==='cSearch')cSearch=e.target.value;else if(s==='iSearch')iSearch=e.target.value;else if(s==='xQ'){xQ=e.target.value;xLimit=150;}else hQ=e.target.value;render();const el=document.querySelector(`[data-set="${s}"]`);el.focus();el.setSelectionRange(pos,pos);}});
 $('#mbg').addEventListener('mousedown',e=>{if(e.target.id==='mbg')closeModal();});
 $('#btnNewQuote').onclick=()=>{if(DB)A.newq();};
 $('#btnUser').onclick=()=>{if(DB)A.rename();};
